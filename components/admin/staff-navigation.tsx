@@ -2,7 +2,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import styles from "./operations.module.css";
-const links = [{ href: "/admin", label: "Court schedule" }, { href: "/admin/customers", label: "Players & attendance" }, { href: "/admin/payments", label: "Payment follow-ups" }, { href: "/admin/settings", label: "Club rules" }];
+const links = [
+  { href: "/admin", label: "Court schedule" },
+  { href: "/admin/analytics", label: "Analytics & AI ops" },
+  { href: "/admin/customers", label: "Players & attendance" },
+  { href: "/admin/payments", label: "Payment follow-ups" },
+  { href: "/admin/settings", label: "Club rules" },
+];
 export function StaffNavigation() {
   const pathname = usePathname();
   return <nav className={styles.navigation} aria-label="Staff navigation">{links.map((link) => {

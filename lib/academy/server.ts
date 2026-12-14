@@ -11,7 +11,12 @@ import { AcademyError, unavailable } from "@/lib/academy/errors";
 import { paymentMode, razorpayGateway } from "@/lib/academy/gateway";
 import { AcademyPayments } from "@/lib/academy/payments";
 import { academyRepository } from "@/lib/academy/repository";
-import { indiaDate, isValidDate } from "@/lib/academy/time";
+import {
+  computeAcademyAnalytics,
+  type AdminAnalyticsPayload,
+  type AnalyticsWindowDays,
+} from "@/lib/academy/analytics";
+import { addDays, indiaDate, isValidDate } from "@/lib/academy/time";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { isAcademyConfigured } from "@/lib/supabase/env";
 import type { AdminReconciliationPayload } from "@/lib/academy/reconciliation-types";
@@ -143,6 +148,44 @@ export async function getAcademySchedule(
 export async function getAcademyCustomers(): Promise<AdminCustomersPayload> {
   const user = await requireAcademyUser(true);
   return academyRepository().dispatch("customers", {}, user.id);
+}
+export async function getAcademyAnalytics(
+  windowDays: AnalyticsWindowDays,
+  endDate: string,
+): Promise<AdminAnalyticsPayload> {
+  const user = await requireAcademyUser(true);
+  const repository = academyRepository();
+  const mode = paymentMode();
+  const dates = Array.from({ length: windowDays }, (_, idx) =>
+    addDays(endDate, -(windowDays - 1 - idx)),
+  );
+  const customersPayload = await repository.dispatch<AdminCustomersPayload>(
+    "customers",
+    {},
+    user.id,
+  );
+  const schedules: AdminSchedulePayload[] = [];
+  const batchSize = 5;
+  for (let start = 0; start < dates.length; start += batchSize) {
+    const batch = dates.slice(start, start + batchSize);
+    const results = await Promise.all(
+      batch.map(async (date) => ({
+        ...(await repository.dispatch<Omit<AdminSchedulePayload, "paymentMode">>(
+          "schedule",
+          { date },
+          user.id,
+        )),
+        paymentMode: mode,
+      })),
+    );
+    schedules.push(...results);
+  }
+  return computeAcademyAnalytics({
+    schedules,
+    customers: customersPayload.customers,
+    windowDays,
+    endDate,
+  });
 }
 export function academyPayments(deadline?: number): AcademyPayments {
   return new AcademyPayments(
