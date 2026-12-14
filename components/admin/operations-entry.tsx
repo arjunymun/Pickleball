@@ -3,7 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { academyFetch, academyPost } from "@/lib/academy/client";
 import { ACADEMY, formatMoney } from "@/lib/academy/config";
-import type { AcademyBlock, AcademyBooking, AcademyCourt, AcademyCustomer, AdminCustomersPayload, StaffBookingSource } from "@/lib/academy/contracts";
+import type { AcademyBlock, AcademyBooking, AcademyCourt, AcademyCustomer, AdminCustomersPayload, PaymentStatus, StaffBookingSource } from "@/lib/academy/contracts";
+import {
+  getSandboxCustomers,
+  getSandboxRoleClient,
+  sandboxCreateBlock,
+  sandboxCreateStaffBooking,
+} from "@/lib/academy/sandbox-store";
 import { indiaDate, slotStart } from "@/lib/academy/time";
 import { hourEnd, paidMember, parseRupees, requestKey, sourceLabels } from "./operations-utils";
 import styles from "./operations.module.css";
@@ -29,6 +35,10 @@ export function BookingEntry({ date, courts, courtId: initialCourt, hour: initia
   const retry = useRef<{ signature: string; key: string } | null>(null);
   useEffect(() => {
     let active = true;
+    if (getSandboxRoleClient() === "owner") {
+      setCustomers(getSandboxCustomers().customers);
+      return;
+    }
     academyFetch<AdminCustomersPayload>("/api/admin/customers").then((result) => { if (active) setCustomers(result.customers); }).catch((failure: unknown) => { if (active) setLookupError(failure instanceof Error ? failure.message : "Player lookup unavailable."); });
     return () => { active = false; };
   }, []);
@@ -63,8 +73,14 @@ export function BookingEntry({ date, courts, courtId: initialCourt, hour: initia
       if (source === "individual_play" && amountPaise === 0 && date !== indiaDate()) throw new Error("The included member hour can only be recorded for today when the player arrives.");
       if (source === "individual_play" && amountPaise === 0 && benefitUsed) throw new Error("This player's included hour has already been recorded today. Charge for an additional hour and explain the price override.");
       const body = { courtId, startsAt: slotStart(date, hour), source, customerName: customerName.trim(), customerId: customerId || undefined, reference: reference.trim() || undefined, amountPaise, paymentStatus, reason: reason.trim() || undefined };
-      const result = await academyPost<{ booking: AcademyBooking }>("/api/admin/bookings", { ...body, idempotencyKey: requestKey(retry, body) });
-      await onSaved(`${result.booking.customerName}'s ${sourceLabels[result.booking.source].toLowerCase()} reservation added. Payment: ${result.booking.paymentStatus.replaceAll("_", " ")}.`);
+      const savedBooking =
+        getSandboxRoleClient() === "owner"
+          ? sandboxCreateStaffBooking({
+              ...body,
+              paymentStatus: paymentStatus as PaymentStatus,
+            })
+          : (await academyPost<{ booking: AcademyBooking }>("/api/admin/bookings", { ...body, idempotencyKey: requestKey(retry, body) })).booking;
+      await onSaved(`${savedBooking.customerName}'s ${sourceLabels[savedBooking.source].toLowerCase()} reservation added. Payment: ${savedBooking.paymentStatus.replaceAll("_", " ")}.`);
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Unable to add this reservation."); }
     finally { setBusy(false); onBusyChange(false); }
   }
@@ -94,7 +110,11 @@ export function BlockEntry({ date, courts, courtId: initialCourt, hour: initialH
       if (endHour <= startHour) throw new Error("The block must end after it starts.");
       if (reason.trim().length < 3) throw new Error("Enter a maintenance reason using at least three characters.");
       const body = { courtId, startsAt: slotStart(date, startHour), endsAt: hourEnd(date, endHour), reason: reason.trim() };
-      await academyPost<{ block: AcademyBlock }>("/api/admin/blocks", { ...body, idempotencyKey: requestKey(retry, body) });
+      if (getSandboxRoleClient() === "owner") {
+        sandboxCreateBlock(body);
+      } else {
+        await academyPost<{ block: AcademyBlock }>("/api/admin/blocks", { ...body, idempotencyKey: requestKey(retry, body) });
+      }
       await onSaved("Maintenance block added. Customers cannot book this court time.");
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Unable to add maintenance block."); }
     finally { setBusy(false); onBusyChange(false); }

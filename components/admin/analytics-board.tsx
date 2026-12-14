@@ -111,12 +111,13 @@ export function AnalyticsBoard({
                 size={19}
                 style={{ verticalAlign: "-3px", marginRight: "8px" }}
               />
-              Operator Copilot
+              Operations Query &amp; Insights
             </h2>
             <p>
               Ask plain-English questions about utilization, aggregator channels,
-              court balance, or member retention.
-              {demoMode ? " Runs locally on isolated 14-day sample data." : ""}
+              court balance, or member retention. Runs deterministic rules over
+              club records — instant, auditable, no external LLM key required.
+              {demoMode ? " Running on isolated 14-day sample data." : ""}
             </p>
           </div>
         </div>
@@ -297,9 +298,7 @@ export function AnalyticsBoard({
       <section className={styles.panel} aria-labelledby="automation-heading">
         <div className={styles.panelHeader}>
           <div>
-            <h2 id="automation-heading">
-              AI-Assisted Retention & Slot-Fill Drafts
-            </h2>
+            <h2 id="automation-heading">Automated Outreach Drafts</h2>
             <p>
               Actionable outreach generated from occupancy gaps, idle memberships,
               renewals, and repeat non-members.
@@ -376,6 +375,12 @@ export function AnalyticsBoard({
                       >
                         Open in WhatsApp <ExternalLink size={14} />
                       </a>
+                    ) : !demoMode ? (
+                      <span className={styles.trustNote}>
+                        {draft.channel === "broadcast"
+                          ? "Broadcast draft — copy to send in your club WhatsApp group"
+                          : "No phone on file — copy draft to send via WhatsApp or email"}
+                      </span>
                     ) : null}
                     {demoMode ? (
                       <span className={styles.trustNote}>

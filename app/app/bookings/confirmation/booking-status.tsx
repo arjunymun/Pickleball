@@ -1,19 +1,34 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CheckCircle2, Clock3 } from "lucide-react";
 import type { CustomerAccountPayload } from "@/lib/academy/contracts";
 import { formatMoney, ACADEMY } from "@/lib/academy/config";
+import {
+  getSandboxAccount,
+  switchSandboxRole,
+  useSandboxRole,
+  useSandboxVersion,
+} from "@/lib/academy/sandbox-store";
 import { formatCourtDate, formatCourtTime } from "@/lib/academy/time";
 import { useCustomerData } from "@/components/customer/customer-data";
 import styles from "@/components/customer/academy-customer.module.css";
 
 export function BookingStatus({ bookingId }: { bookingId: string | null }) {
+  const router = useRouter();
+  const sandboxRole = useSandboxRole();
+  const sandboxVersion = useSandboxVersion();
   const { data, error, loading, refresh } =
     useCustomerData<CustomerAccountPayload>("/api/bookings/me");
   const [checksEnded, setChecksEnded] = useState(false);
-  const booking = data?.bookings.find((item) => item.id === bookingId);
+  const sandboxAccount =
+    sandboxRole !== null && sandboxVersion >= 0 ? getSandboxAccount() : null;
+  const effectiveData = sandboxRole !== null ? sandboxAccount : data;
+  const effectiveLoading = sandboxRole !== null ? false : loading;
+  const effectiveError = sandboxRole !== null ? null : error;
+  const booking = effectiveData?.bookings.find((item) => item.id === bookingId);
   const waiting =
     booking?.status === "held" && booking.paymentStatus === "pending";
   useEffect(() => {
@@ -40,7 +55,7 @@ export function BookingStatus({ bookingId }: { bookingId: string | null }) {
         </Link>
       </div>
     );
-  if (loading && !data)
+  if (effectiveLoading && !effectiveData)
     return (
       <div className={styles.page}>
         <div role="status" className={styles.loading}>
@@ -48,14 +63,14 @@ export function BookingStatus({ bookingId }: { bookingId: string | null }) {
         </div>
       </div>
     );
-  if (error || !booking)
+  if (effectiveError || !booking)
     return (
       <div className={styles.page}>
         <div className={styles.empty}>
           <h1 className="academy-heading">
             We couldn&apos;t find your booking.
           </h1>
-          <p>{error ?? "This booking is not available in your account."}</p>
+          <p>{effectiveError ?? "This booking is not available in your account."}</p>
           <div className={styles.actionRow}>
             <button className="academy-button-secondary" onClick={refresh}>
               Check again
@@ -98,9 +113,11 @@ export function BookingStatus({ bookingId }: { bookingId: string | null }) {
               ? "Your booking will be confirmed after payment is verified. Check its status before making another payment."
               : "The latest status of your reservation is shown below."}
         </p>
-        {data?.paymentMode === "test" && booking.source === "online" && (
+        {effectiveData?.paymentMode === "test" && booking.source === "online" && (
           <p className={styles.notice}>
-            Test payment booking. No real charge was collected.
+            {sandboxRole !== null
+              ? "Demo booking confirmed locally. Switch to Club Owner Desk below to inspect this booking on the 4-court operations board."
+              : "Test payment booking. No real charge was collected."}
           </p>
         )}
         <div className={styles.review}>
@@ -149,13 +166,27 @@ export function BookingStatus({ bookingId }: { bookingId: string | null }) {
           <Link href="/app/bookings" className="academy-button">
             Your bookings
           </Link>
-          <button
-            className="academy-button-secondary"
-            onClick={refresh}
-            disabled={loading}
-          >
-            {loading ? "Checking…" : "Refresh status"}
-          </button>
+          {sandboxRole !== null ? (
+            <button
+              type="button"
+              className="academy-button-secondary"
+              onClick={() => {
+                switchSandboxRole("owner");
+                router.push("/admin");
+                router.refresh();
+              }}
+            >
+              View on Club Owner Desk →
+            </button>
+          ) : (
+            <button
+              className="academy-button-secondary"
+              onClick={refresh}
+              disabled={effectiveLoading}
+            >
+              {effectiveLoading ? "Checking…" : "Refresh status"}
+            </button>
+          )}
         </div>
         <p className={styles.small}>
           Need to cancel or have a payment question?{" "}

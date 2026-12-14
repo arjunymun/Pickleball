@@ -18,6 +18,12 @@ import type {
 } from "@/lib/academy/contracts";
 import { academyPost, newIdempotencyKey } from "@/lib/academy/client";
 import { ACADEMY, formatMoney } from "@/lib/academy/config";
+import {
+  confirmSandboxBookingPayment,
+  getSandboxAccount,
+  useSandboxRole,
+  useSandboxVersion,
+} from "@/lib/academy/sandbox-store";
 import { formatCourtDate, formatCourtTime } from "@/lib/academy/time";
 import { useCustomerData } from "./customer-data";
 import { openPaymentCheckout } from "./payment-checkout";
@@ -25,14 +31,24 @@ import styles from "./academy-customer.module.css";
 
 export function BookingReview({ bookingId }: { bookingId: string | null }) {
   const router = useRouter();
+  const sandboxRole = useSandboxRole();
+  const sandboxVersion = useSandboxVersion();
   const account = useCustomerData<CustomerAccountPayload>("/api/bookings/me");
   const [now, setNow] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [verificationPending, setVerificationPending] = useState(false);
+  const [demoModalOpen, setDemoModalOpen] = useState(false);
+  const [demoMethod, setDemoMethod] = useState<"upi" | "card" | "netbanking">("upi");
   const checkoutKey = useRef<string | null>(null);
-  const booking = account.data?.bookings.find((item) => item.id === bookingId);
+  const sandboxAccount =
+    sandboxRole !== null && sandboxVersion >= 0 ? getSandboxAccount() : null;
+  const effectiveAccount = sandboxRole !== null ? sandboxAccount : account.data;
+  const effectiveLoading = sandboxRole !== null ? false : account.loading;
+  const effectiveError = sandboxRole !== null ? null : account.error;
+  const booking = effectiveAccount?.bookings.find((item) => item.id === bookingId);
   useEffect(() => {
+    setNow(Date.now());
     const interval = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(interval);
   }, []);
@@ -44,10 +60,36 @@ export function BookingReview({ bookingId }: { bookingId: string | null }) {
         )
       : null;
   const held = booking?.status === "held" && remaining !== 0;
-  const confirmationPath = `/app/bookings/confirmation?booking=${encodeURIComponent(bookingId ?? "")}`;
+  const confirmationPath = `/app/bookings/confirmation?booking=${encodeURIComponent(bookingId ?? "")}${sandboxRole !== null ? "&sandbox=1" : ""}`;
+
+  async function completeDemoPayment() {
+    if (!booking || !held || busy) return;
+    setBusy(true);
+    setNotice(null);
+    setVerificationPending(true);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      confirmSandboxBookingPayment(booking.id, demoMethod);
+      setDemoModalOpen(false);
+      router.push(confirmationPath);
+    } catch (cause) {
+      setVerificationPending(false);
+      setNotice(
+        cause instanceof Error
+          ? cause.message
+          : "Demo payment confirmation failed.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function pay() {
-    if (!booking || !held || busy || !account.data) return;
+    if (!booking || !held || busy || !effectiveAccount) return;
+    if (sandboxRole !== null) {
+      setDemoModalOpen(true);
+      return;
+    }
     setBusy(true);
     setNotice(null);
     try {
@@ -64,8 +106,8 @@ export function BookingReview({ bookingId }: { bookingId: string | null }) {
         name: ACADEMY.name,
         description: `${booking.courtName} · one-hour court booking`,
         prefill: {
-          name: account.data.user.name,
-          email: account.data.user.email,
+          name: effectiveAccount.user.name,
+          email: effectiveAccount.user.email,
         },
       });
       setVerificationPending(true);
@@ -114,7 +156,7 @@ export function BookingReview({ bookingId }: { bookingId: string | null }) {
         </Link>
       </div>
     );
-  if (account.loading)
+  if (effectiveLoading)
     return (
       <div className={styles.page}>
         <div role="status" className={styles.loading}>
@@ -122,14 +164,14 @@ export function BookingReview({ bookingId }: { bookingId: string | null }) {
         </div>
       </div>
     );
-  if (account.error)
+  if (effectiveError)
     return (
       <div className={styles.page}>
         <div className={styles.empty}>
           <h1 className="academy-heading">
             We couldn&apos;t load your reservation.
           </h1>
-          <p>{account.error}</p>
+          <p>{effectiveError}</p>
           <div className={styles.actionRow}>
             <button
               className="academy-button-secondary"
@@ -170,7 +212,7 @@ export function BookingReview({ bookingId }: { bookingId: string | null }) {
             Almost game time.
           </h2>
           <p className={styles.intro}>
-            {account.data?.paymentMode === "unconfigured"
+            {effectiveAccount?.paymentMode === "unconfigured"
               ? "This is a temporary hold, not a confirmed booking. Online checkout is unavailable."
               : "Your court is held temporarily while you finish checkout. Payment must clear to confirm the booking."}
           </p>
@@ -230,15 +272,16 @@ export function BookingReview({ bookingId }: { bookingId: string | null }) {
             <span>Total</span>
             <strong>{formatMoney(booking.amountPaise)}</strong>
           </div>
-          {account.data?.paymentMode === "test" && (
+          {effectiveAccount?.paymentMode === "test" && (
             <p className={styles.notice}>
-              Test checkout. This booking uses test payments; no real charge is
-              collected.
+              {sandboxRole !== null
+                ? "Interactive demo checkout. Completing this step marks the court confirmed locally with no real charge."
+                : "Test checkout. This booking uses test payments; no real charge is collected."}
             </p>
           )}
           {held &&
           !verificationPending &&
-          account.data?.paymentMode === "unconfigured" ? (
+          effectiveAccount?.paymentMode === "unconfigured" ? (
             <>
               <p className={styles.notice}>
                 Your court is held for ten minutes, but it is not booked yet.
@@ -255,8 +298,10 @@ export function BookingReview({ bookingId }: { bookingId: string | null }) {
           ) : held && !verificationPending ? (
             <>
               <p className={styles.small}>
-                <LockKeyhole size={14} /> Pay securely with Razorpay. Available
-                methods appear at checkout.
+                <LockKeyhole size={14} />{" "}
+                {sandboxRole !== null
+                  ? "Simulated Razorpay checkout. Choose UPI, card, or netbanking in the next step."
+                  : "Pay securely with Razorpay. Available methods appear at checkout."}
               </p>
               <p className={styles.small}>
                 By paying, you agree to the{" "}
@@ -267,15 +312,17 @@ export function BookingReview({ bookingId }: { bookingId: string | null }) {
                 disabled={
                   busy ||
                   remaining === null ||
-                  account.data?.paymentMode === "unconfigured"
+                  effectiveAccount?.paymentMode === "unconfigured"
                 }
                 onClick={() => void pay()}
               >
                 {busy
                   ? "Opening checkout…"
-                  : account.data?.paymentMode === "unconfigured"
+                  : effectiveAccount?.paymentMode === "unconfigured"
                     ? "Payments currently unavailable"
-                    : `Pay ${formatMoney(booking.amountPaise)}`}
+                    : sandboxRole !== null
+                      ? `Pay ${formatMoney(booking.amountPaise)} (Demo Checkout)`
+                      : `Pay ${formatMoney(booking.amountPaise)}`}
               </button>
             </>
           ) : (
@@ -315,6 +362,77 @@ export function BookingReview({ bookingId }: { bookingId: string | null }) {
           </p>
         </section>
       </div>
+      {demoModalOpen && (
+        <div
+          className={styles.checkoutBackdrop}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="demo-checkout-title"
+        >
+          <div className={styles.checkoutModal}>
+            <div className={styles.checkoutHeader}>
+              <div>
+                <strong id="demo-checkout-title">{ACADEMY.name}</strong>
+                <span>Simulated Razorpay Test Checkout · No real charge</span>
+              </div>
+              <button
+                type="button"
+                className={styles.checkoutClose}
+                aria-label="Close simulated checkout"
+                disabled={busy}
+                onClick={() => setDemoModalOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+            <div className={styles.checkoutBody}>
+              <div className={styles.checkoutMeta}>
+                <strong>{booking.courtName} · 1 hour</strong>
+                <span>
+                  {formatCourtDate(booking.startsAt, { weekday: "short" })} ·{" "}
+                  {formatCourtTime(booking.startsAt)}–{formatCourtTime(booking.endsAt)} IST
+                </span>
+                <strong>Amount: {formatMoney(booking.amountPaise)}</strong>
+              </div>
+              <div className={styles.checkoutTabs} role="group" aria-label="Payment method">
+                {(
+                  [
+                    ["upi", "UPI / QR"],
+                    ["card", "Card"],
+                    ["netbanking", "Netbanking"],
+                  ] as const
+                ).map(([method, label]) => (
+                  <button
+                    key={method}
+                    type="button"
+                    className={styles.checkoutTab}
+                    aria-pressed={demoMethod === method}
+                    disabled={busy}
+                    onClick={() => setDemoMethod(method)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p className={styles.small}>
+                {demoMethod === "upi"
+                  ? "Simulates instant UPI intent capture + server HMAC verification."
+                  : demoMethod === "card"
+                    ? "Simulates test card authorization + server capture verification."
+                    : "Simulates bank redirect confirmation + server webhook sync."}
+              </p>
+              <button
+                type="button"
+                className={`academy-button ${styles.fullButton}`}
+                disabled={busy}
+                onClick={() => void completeDemoPayment()}
+              >
+                {busy ? "Verifying signature & capture…" : `Complete verified payment (${formatMoney(booking.amountPaise)})`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -177,7 +177,7 @@ export function AcademyWalkthrough() {
           className={styles.tabButton}
           onClick={() => setTab("analytics")}
         >
-          <BarChart3 size={17} /> 3. Analytics & AI ops
+          <BarChart3 size={17} /> 3. Analytics &amp; insights
         </button>
       </div>
 

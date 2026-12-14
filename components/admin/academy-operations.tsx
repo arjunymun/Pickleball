@@ -4,6 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { academyFetch, academyPost } from "@/lib/academy/client";
 import { formatMoney } from "@/lib/academy/config";
 import type { AcademyBlock, AcademyBooking, AdminSchedulePayload } from "@/lib/academy/contracts";
+import {
+  getSandboxRoleClient,
+  getSandboxSchedule,
+  sandboxBookingAction,
+  sandboxRemoveBlock,
+  useSandboxVersion,
+} from "@/lib/academy/sandbox-store";
 import { addDays, formatCourtDate, formatCourtTime, indiaDate, isValidDate } from "@/lib/academy/time";
 import { BookingEntry, BlockEntry } from "./operations-entry";
 import { OperationsDialog } from "./operations-dialog";
@@ -24,13 +31,17 @@ export function AcademyOperations() {
   const [entryBusy, setEntryBusy] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [clock, setClock] = useState(() => new Date().getTime());
+  const sandboxVersion = useSandboxVersion();
   const requestVersion = useRef(0);
   const refresh = useCallback(async () => {
     const version = ++requestVersion.current;
     setLoading(true);
     setError("");
     try {
-      const result = await academyFetch<AdminSchedulePayload>(`/api/admin/schedule?date=${encodeURIComponent(date)}`);
+      const result =
+        getSandboxRoleClient() === "owner"
+          ? getSandboxSchedule(date)
+          : await academyFetch<AdminSchedulePayload>(`/api/admin/schedule?date=${encodeURIComponent(date)}`);
       if (version === requestVersion.current) { setPayload(result); setUpdatedAt(new Date().toISOString()); setClock(new Date().getTime()); }
     } catch (failure) {
       if (version === requestVersion.current) setError(failure instanceof Error ? failure.message : "Unable to load the court schedule.");
@@ -40,6 +51,11 @@ export function AcademyOperations() {
     void refresh();
     return () => { requestVersion.current += 1; };
   }, [refresh]);
+  useEffect(() => {
+    if (sandboxVersion > 0 && getSandboxRoleClient() === "owner") {
+      void refresh();
+    }
+  }, [sandboxVersion, refresh]);
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 60_000);
     return () => window.clearInterval(timer);
@@ -93,8 +109,16 @@ function BookingDetails({ booking, onClose, onSaved }: { booking: AcademyBooking
         if (refund === "partial" && (refundPaise <= 0 || refundPaise >= remaining)) throw new Error("A partial refund must be greater than zero and less than the remaining paid amount.");
       }
       const body = { action: actionName, ...(actionName === "cancel" ? { reason: reason.trim(), refundPaise } : {}) };
-      const result = await academyPost<{ booking: AcademyBooking }>(`/api/admin/bookings/${booking.id}/action`, { ...body, idempotencyKey: requestKey(retry, body) });
-      await onSaved(actionName === "cancel" ? result.booking.paymentStatus === "refund_pending" ? "Reservation cancelled. Gateway refund is pending verification." : "Reservation cancelled; the refund decision has been recorded." : `${booking.customerName}: ${displayStatus(result.booking.status)}.`);
+      const updatedBooking =
+        getSandboxRoleClient() === "owner"
+          ? sandboxBookingAction(
+              booking.id,
+              actionName,
+              actionName === "cancel" ? reason.trim() : undefined,
+              refundPaise,
+            )
+          : (await academyPost<{ booking: AcademyBooking }>(`/api/admin/bookings/${booking.id}/action`, { ...body, idempotencyKey: requestKey(retry, body) })).booking;
+      await onSaved(actionName === "cancel" ? updatedBooking.paymentStatus === "refund_pending" ? "Reservation cancelled. Gateway refund is pending verification." : "Reservation cancelled; the refund decision has been recorded." : `${booking.customerName}: ${displayStatus(updatedBooking.status)}.`);
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Unable to update the reservation."); }
     finally { setBusy(false); }
   }
@@ -111,7 +135,14 @@ function BlockDetails({ block, onClose, onSaved }: { block: AcademyBlock; onClos
   const [error, setError] = useState("");
   async function remove() {
     setBusy(true); setError("");
-    try { await academyFetch<{ ok: true }>(`/api/admin/blocks/${block.id}`, { method: "DELETE" }); await onSaved("Maintenance block removed. Court availability has been refreshed."); }
+    try {
+      if (getSandboxRoleClient() === "owner") {
+        sandboxRemoveBlock(block.id);
+      } else {
+        await academyFetch<{ ok: true }>(`/api/admin/blocks/${block.id}`, { method: "DELETE" });
+      }
+      await onSaved("Maintenance block removed. Court availability has been refreshed.");
+    }
     catch (failure) { setError(failure instanceof Error ? failure.message : "Unable to remove this block."); }
     finally { setBusy(false); }
   }

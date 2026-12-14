@@ -4,6 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { academyFetch } from "@/lib/academy/client";
 import { formatMoney } from "@/lib/academy/config";
 import type { AdminReconciliationPayload, ReconciliationResult } from "@/lib/academy/reconciliation-types";
+import {
+  getSandboxReconciliation,
+  getSandboxRoleClient,
+  sandboxRetryReconciliation,
+} from "@/lib/academy/sandbox-store";
 import { formatCourtDate, formatCourtTime } from "@/lib/academy/time";
 import { displayStatus } from "./operations-utils";
 import styles from "./operations.module.css";
@@ -21,7 +26,13 @@ export function AcademyPayments() {
   const load = useCallback(async () => {
     const current = ++version.current;
     setLoading(true); setError("");
-    try { const result = await academyFetch<AdminReconciliationPayload>("/api/admin/reconciliation"); if (current === version.current) setPayload(result); }
+    try {
+      const result =
+        getSandboxRoleClient() === "owner"
+          ? getSandboxReconciliation()
+          : await academyFetch<AdminReconciliationPayload>("/api/admin/reconciliation");
+      if (current === version.current) setPayload(result);
+    }
     catch (failure) { if (current === version.current) setError(failure instanceof Error ? failure.message : "Unable to load payment follow-ups."); }
     finally { if (current === version.current) setLoading(false); }
   }, []);
@@ -32,7 +43,10 @@ export function AcademyPayments() {
     retryController.current = controller;
     const timer = setTimeout(() => controller.abort(), 30_000);
     try {
-      const result = await academyFetch<ReconciliationResult>("/api/admin/reconciliation", { method: "POST", signal: controller.signal });
+      const result =
+        getSandboxRoleClient() === "owner"
+          ? sandboxRetryReconciliation()
+          : await academyFetch<ReconciliationResult>("/api/admin/reconciliation", { method: "POST", signal: controller.signal });
       setNotice(`Processing pass: ${result.processed} processed, ${result.failed} failed, ${result.unresolved} unresolved. Review the refreshed queue below.`);
       await load();
     } catch (failure) {

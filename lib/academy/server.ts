@@ -149,6 +149,12 @@ export async function getAcademyCustomers(): Promise<AdminCustomersPayload> {
   const user = await requireAcademyUser(true);
   return academyRepository().dispatch("customers", {}, user.id);
 }
+/**
+ * Aggregates multi-day schedule and customer metrics inside the existing
+ * `academy_dispatch` RPC boundary (zero schema migrations required). For large
+ * live deployments on 30-day windows, replace this fan-out with a single
+ * aggregated Postgres RPC inside `academy_dispatch`.
+ */
 export async function getAcademyAnalytics(
   windowDays: AnalyticsWindowDays,
   endDate: string,

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { AcademyBrand } from "@/components/academy/brand";
 import styles from "./site-header.module.css";
@@ -10,10 +11,13 @@ const links = [
   { href: "/membership", label: "Membership" },
   { href: "/#visit", label: "Visit us" },
   { href: "/app", label: "My bookings" },
+  { href: "/demo", label: "Live demo" },
 ];
 
 export function SiteHeader() {
-  const [menuOpen, setMenuOpen] = useState(false);
+  const pathname = usePathname();
+  const [openPath, setOpenPath] = useState<string | null>(null);
+  const menuOpen = openPath === pathname;
   const menuId = useId();
   const menuButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -22,7 +26,7 @@ export function SiteHeader() {
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        setMenuOpen(false);
+        setOpenPath(null);
         menuButtonRef.current?.focus();
       }
     }
@@ -32,7 +36,7 @@ export function SiteHeader() {
   }, [menuOpen]);
 
   function closeMenu() {
-    setMenuOpen(false);
+    setOpenPath(null);
   }
 
   return (
@@ -72,7 +76,9 @@ export function SiteHeader() {
             }
             aria-expanded={menuOpen}
             aria-controls={menuId}
-            onClick={() => setMenuOpen((open) => !open)}
+            onClick={() =>
+              setOpenPath((current) => (current === pathname ? null : pathname))
+            }
           >
             <span className={styles.menuIcon} aria-hidden="true">
               <span />

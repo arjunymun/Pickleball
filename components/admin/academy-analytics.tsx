@@ -8,6 +8,7 @@ import {
   type AnalyticsWindowDays,
 } from "@/lib/academy/analytics";
 import { academyFetch } from "@/lib/academy/client";
+import { getSandboxAnalytics, getSandboxRoleClient, useSandboxVersion } from "@/lib/academy/sandbox-store";
 import { formatCourtTime, indiaDate } from "@/lib/academy/time";
 import { AnalyticsBoard } from "./analytics-board";
 import analyticsStyles from "./analytics.module.css";
@@ -20,6 +21,7 @@ export function AcademyAnalytics() {
   const [payload, setPayload] = useState<AdminAnalyticsPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const sandboxVersion = useSandboxVersion();
   const requestVersion = useRef(0);
 
   const load = useCallback(async () => {
@@ -28,9 +30,12 @@ export function AcademyAnalytics() {
     setError("");
     try {
       const endDate = indiaDate();
-      const result = await academyFetch<AdminAnalyticsPayload>(
-        `/api/admin/analytics?days=${days}&endDate=${encodeURIComponent(endDate)}`,
-      );
+      const result =
+        getSandboxRoleClient() === "owner"
+          ? getSandboxAnalytics(days, endDate)
+          : await academyFetch<AdminAnalyticsPayload>(
+              `/api/admin/analytics?days=${days}&endDate=${encodeURIComponent(endDate)}`,
+            );
       if (version === requestVersion.current) setPayload(result);
     } catch (failure) {
       if (version === requestVersion.current) {
@@ -52,6 +57,12 @@ export function AcademyAnalytics() {
     };
   }, [load]);
 
+  useEffect(() => {
+    if (sandboxVersion > 0 && getSandboxRoleClient() === "owner") {
+      void load();
+    }
+  }, [sandboxVersion, load]);
+
   function downloadCsv() {
     if (!payload) return;
     const csv = buildAnalyticsCsv(payload);
@@ -68,7 +79,7 @@ export function AcademyAnalytics() {
     <>
       <div className={styles.pageHeading}>
         <div>
-          <p className="academy-eyebrow">Front desk · analytics & AI ops</p>
+          <p className="academy-eyebrow">Front desk · analytics & insights</p>
           <h1>Revenue, occupancy & retention.</h1>
           <p>
             Multi-day court utilization, channel mix, and human-approved outreach

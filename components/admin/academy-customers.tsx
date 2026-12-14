@@ -4,6 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { academyFetch, academyPost } from "@/lib/academy/client";
 import { ACADEMY, formatMoney } from "@/lib/academy/config";
 import type { AcademyAttendance, AcademyCustomer, AdminCustomersPayload } from "@/lib/academy/contracts";
+import {
+  getSandboxCustomers,
+  getSandboxRoleClient,
+  sandboxRecordAttendance,
+  sandboxSaveCustomerNote,
+} from "@/lib/academy/sandbox-store";
 import { formatCourtDate, formatCourtTime, indiaDate } from "@/lib/academy/time";
 import { OperationsDialog } from "./operations-dialog";
 import { paidMember, requestKey } from "./operations-utils";
@@ -21,7 +27,10 @@ export function AcademyCustomers() {
     const version = ++requestVersion.current;
     setLoading(true); setError("");
     try {
-      const result = await academyFetch<AdminCustomersPayload>("/api/admin/customers");
+      const result =
+        getSandboxRoleClient() === "owner"
+          ? getSandboxCustomers()
+          : await academyFetch<AdminCustomersPayload>("/api/admin/customers");
       if (version === requestVersion.current) setCustomers(result.customers);
     } catch (failure) { if (version === requestVersion.current) setError(failure instanceof Error ? failure.message : "Unable to load players."); }
     finally { if (version === requestVersion.current) setLoading(false); }
@@ -54,7 +63,15 @@ function PlayerDetails({ customer, onClose, onSaved }: { customer: AcademyCustom
   const active = paidMember(customer.membership);
   async function saveNote() {
     setBusy(true); setError("");
-    try { if (!note.trim()) throw new Error("Write a note before saving."); await academyPost<{ ok: true }>(`/api/admin/customers/${customer.id}/notes`, { body: note.trim() }); await onSaved(`Staff note saved for ${customer.name}.`); }
+    try {
+      if (!note.trim()) throw new Error("Write a note before saving.");
+      if (getSandboxRoleClient() === "owner") {
+        sandboxSaveCustomerNote(customer.id, note.trim());
+      } else {
+        await academyPost<{ ok: true }>(`/api/admin/customers/${customer.id}/notes`, { body: note.trim() });
+      }
+      await onSaved(`Staff note saved for ${customer.name}.`);
+    }
     catch (failure) { setError(failure instanceof Error ? failure.message : "Unable to save this note."); }
     finally { setBusy(false); }
   }
@@ -62,7 +79,11 @@ function PlayerDetails({ customer, onClose, onSaved }: { customer: AcademyCustom
     setBusy(true); setError("");
     try {
       const body = { customerId: customer.id, date: today };
-      await academyPost<{ attendance: AcademyAttendance }>("/api/admin/attendance", { ...body, idempotencyKey: requestKey(retry, body) });
+      if (getSandboxRoleClient() === "owner") {
+        sandboxRecordAttendance(customer.id, today);
+      } else {
+        await academyPost<{ attendance: AcademyAttendance }>("/api/admin/attendance", { ...body, idempotencyKey: requestKey(retry, body) });
+      }
       await onSaved(`${customer.name}'s individual member hour recorded for ${formatCourtDate(today)}.`);
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Unable to record attendance."); }
     finally { setBusy(false); }

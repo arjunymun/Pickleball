@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import styles from "./operations.module.css";
 const links = [
   { href: "/admin", label: "Court schedule" },
-  { href: "/admin/analytics", label: "Analytics & AI ops" },
+  { href: "/admin/analytics", label: "Analytics & insights" },
   { href: "/admin/customers", label: "Players & attendance" },
   { href: "/admin/payments", label: "Payment follow-ups" },
   { href: "/admin/settings", label: "Club rules" },

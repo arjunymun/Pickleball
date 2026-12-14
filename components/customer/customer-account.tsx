@@ -7,6 +7,12 @@ import { CalendarDays, Check } from "lucide-react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { ACADEMY, formatMoney } from "@/lib/academy/config";
 import type { CustomerAccountPayload } from "@/lib/academy/contracts";
+import {
+  activateSandbox,
+  getSandboxAccount,
+  useSandboxRole,
+  useSandboxVersion,
+} from "@/lib/academy/sandbox-store";
 import { formatCourtDate, formatCourtTime } from "@/lib/academy/time";
 import { useCustomerData } from "./customer-data";
 import styles from "./academy-customer.module.css";
@@ -17,9 +23,16 @@ export function CustomerAccount({
   bookingsOnly?: boolean;
 }) {
   const pathname = usePathname();
+  const sandboxRole = useSandboxRole();
+  const sandboxVersion = useSandboxVersion();
   const { data, loading, error, refresh } =
     useCustomerData<CustomerAccountPayload>("/api/bookings/me");
-  const pendingMembership = data?.membership?.status === "pending";
+  const sandboxAccount =
+    sandboxRole !== null && sandboxVersion >= 0 ? getSandboxAccount() : null;
+  const effectiveData = sandboxRole !== null ? sandboxAccount : data;
+  const effectiveLoading = sandboxRole !== null ? false : loading;
+  const effectiveError = sandboxRole !== null ? null : error;
+  const pendingMembership = effectiveData?.membership?.status === "pending";
   useEffect(() => {
     if (!pendingMembership) return;
     let checks = 0;
@@ -32,7 +45,7 @@ export function CustomerAccount({
     }, 5_000);
     return () => clearInterval(timer);
   }, [pendingMembership, refresh]);
-  if (loading && !data)
+  if (effectiveLoading && !effectiveData)
     return (
       <div className={styles.page}>
         <div className={styles.loading} role="status">
@@ -40,14 +53,14 @@ export function CustomerAccount({
         </div>
       </div>
     );
-  if (error || !data)
+  if (effectiveError || !effectiveData)
     return (
       <div className={styles.page}>
         <h1 className={`academy-heading ${styles.pageHeading}`}>
           Your account
         </h1>
         <div className={styles.empty}>
-          <p>{error ?? "Sign in to see your bookings and membership."}</p>
+          <p>{effectiveError ?? "Sign in to see your bookings and membership."}</p>
           <div className={styles.actionRow}>
             <Link
               href={`/sign-in?next=${encodeURIComponent(pathname)}`}
@@ -55,6 +68,13 @@ export function CustomerAccount({
             >
               Sign in
             </Link>
+            <button
+              type="button"
+              className="academy-button-secondary"
+              onClick={() => activateSandbox("player")}
+            >
+              Try demo account
+            </button>
             <button className="academy-button-secondary" onClick={refresh}>
               Try again
             </button>
@@ -62,7 +82,7 @@ export function CustomerAccount({
         </div>
       </div>
     );
-  const bookings = data.bookings
+  const bookings = effectiveData.bookings
     .slice()
     .sort((a, b) => b.startsAt.localeCompare(a.startsAt));
   return (
@@ -72,7 +92,7 @@ export function CustomerAccount({
           <h1 className={`academy-heading ${styles.pageHeading}`}>
             {bookingsOnly
               ? "Your bookings."
-              : `Good to see you, ${data.user.name.split(" ")[0] || "player"}.`}
+              : `Good to see you, ${effectiveData.user.name.split(" ")[0] || "player"}.`}
           </h1>
           <p className={styles.intro}>
             {bookingsOnly
@@ -84,13 +104,16 @@ export function CustomerAccount({
           <Link href="/book" className="academy-button">
             Book a court
           </Link>
-          <SignOutButton label={data.user.email} />
+          {sandboxRole === null && (
+            <SignOutButton label={effectiveData.user.email} />
+          )}
         </div>
       </div>
-      {data.paymentMode === "test" && (
+      {effectiveData.paymentMode === "test" && (
         <p className={styles.notice}>
-          Online checkout uses test payments. Reservations are saved to your
-          account; test checkout collects no real money.
+          {sandboxRole !== null
+            ? "Interactive demo account (Aarav Rawat). Bookings and membership updates persist locally in your browser."
+            : "Online checkout uses test payments. Reservations are saved to your account; test checkout collects no real money."}
         </p>
       )}
       <div className={bookingsOnly ? undefined : styles.accountGrid}>
@@ -120,12 +143,12 @@ export function CustomerAccount({
                   <Link
                     href={
                       booking.status === "held"
-                        ? `/book/review?booking=${encodeURIComponent(booking.id)}`
-                        : `/app/bookings/confirmation?booking=${encodeURIComponent(booking.id)}`
+                        ? `/book/review?booking=${encodeURIComponent(booking.id)}${sandboxRole !== null ? "&sandbox=1" : ""}`
+                        : `/app/bookings/confirmation?booking=${encodeURIComponent(booking.id)}${sandboxRole !== null ? "&sandbox=1" : ""}`
                     }
                   >
                     {booking.status === "held"
-                      ? data.paymentMode === "unconfigured"
+                      ? effectiveData.paymentMode === "unconfigured"
                         ? "Review booking hold"
                         : "Continue to payment"
                       : "View booking"}
@@ -152,12 +175,12 @@ export function CustomerAccount({
         {!bookingsOnly && (
           <aside className={styles.review}>
             <h2 className="academy-heading">Your membership</h2>
-            {data.membership ? (
+            {effectiveData.membership ? (
               <>
                 <span className={styles.badge}>
-                  {data.membership.status.replaceAll("_", " ")}
+                  {effectiveData.membership.status.replaceAll("_", " ")}
                 </span>
-                {data.membership.status === "active" && (
+                {effectiveData.membership.status === "active" && (
                   <>
                     <p>
                       <Check size={16} /> One individual hour each day.
@@ -169,12 +192,12 @@ export function CustomerAccount({
                     </p>
                   </>
                 )}
-                {data.membership.paidThrough && (
+                {effectiveData.membership.paidThrough && (
                   <p className={styles.small}>
-                    {data.membership.cancelAtPeriodEnd
+                    {effectiveData.membership.cancelAtPeriodEnd
                       ? "Access ends"
                       : "Paid through"}{" "}
-                    {formatCourtDate(data.membership.paidThrough, {
+                    {formatCourtDate(effectiveData.membership.paidThrough, {
                       year: "numeric",
                     })}
                     .
@@ -209,11 +232,11 @@ export function CustomerAccount({
                 </Link>
               </>
             )}
-            {data.attendance.length > 0 && (
+            {effectiveData.attendance.length > 0 && (
               <>
                 <h3>Recent member visits</h3>
                 <ul className={styles.small}>
-                  {data.attendance
+                  {effectiveData.attendance
                     .slice(-5)
                     .reverse()
                     .map((visit) => (
@@ -228,9 +251,9 @@ export function CustomerAccount({
       <button
         className="academy-button-secondary"
         onClick={refresh}
-        disabled={loading}
+        disabled={effectiveLoading}
       >
-        {loading ? "Refreshing…" : "Refresh account"}
+        {effectiveLoading ? "Refreshing…" : "Refresh account"}
       </button>
     </div>
   );
