@@ -6,9 +6,9 @@ import { formatMoney } from "@/lib/academy/config";
 import type { AdminReconciliationPayload, ReconciliationResult } from "@/lib/academy/reconciliation-types";
 import {
   getSandboxReconciliation,
-  getSandboxRoleClient,
   sandboxRetryReconciliation,
 } from "@/lib/academy/sandbox-store";
+import { useAdminWorkspaceMode } from "./admin-workspace-context";
 import { formatCourtDate, formatCourtTime } from "@/lib/academy/time";
 import { displayStatus } from "./operations-utils";
 import styles from "./operations.module.css";
@@ -16,6 +16,7 @@ import styles from "./operations.module.css";
 function checkedAt(value: string | null): string { return value ? `${formatCourtDate(value)} · ${formatCourtTime(value)} IST` : "Not checked yet"; }
 
 export function AcademyPayments() {
+  const workspaceMode = useAdminWorkspaceMode();
   const [payload, setPayload] = useState<AdminReconciliationPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [retrying, setRetrying] = useState(false);
@@ -28,14 +29,14 @@ export function AcademyPayments() {
     setLoading(true); setError("");
     try {
       const result =
-        getSandboxRoleClient() === "owner"
+        workspaceMode === "local"
           ? getSandboxReconciliation()
           : await academyFetch<AdminReconciliationPayload>("/api/admin/reconciliation");
       if (current === version.current) setPayload(result);
     }
     catch (failure) { if (current === version.current) setError(failure instanceof Error ? failure.message : "Unable to load payment follow-ups."); }
     finally { if (current === version.current) setLoading(false); }
-  }, []);
+  }, [workspaceMode]);
   useEffect(() => { void load(); return () => { version.current += 1; retryController.current?.abort(); }; }, [load]);
   async function retry() {
     setRetrying(true); setError(""); setNotice("");
@@ -44,7 +45,7 @@ export function AcademyPayments() {
     const timer = setTimeout(() => controller.abort(), 30_000);
     try {
       const result =
-        getSandboxRoleClient() === "owner"
+        workspaceMode === "local"
           ? sandboxRetryReconciliation()
           : await academyFetch<ReconciliationResult>("/api/admin/reconciliation", { method: "POST", signal: controller.signal });
       setNotice(`Processing pass: ${result.processed} processed, ${result.failed} failed, ${result.unresolved} unresolved. Review the refreshed queue below.`);

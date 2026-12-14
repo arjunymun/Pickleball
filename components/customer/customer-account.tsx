@@ -8,11 +8,10 @@ import { SignOutButton } from "@/components/auth/sign-out-button";
 import { ACADEMY, formatMoney } from "@/lib/academy/config";
 import type { CustomerAccountPayload } from "@/lib/academy/contracts";
 import {
-  activateSandbox,
   getSandboxAccount,
-  useSandboxRole,
   useSandboxVersion,
 } from "@/lib/academy/sandbox-store";
+import { useIsClient } from "@/lib/academy/use-is-client";
 import { formatCourtDate, formatCourtTime } from "@/lib/academy/time";
 import { useCustomerData } from "./customer-data";
 import styles from "./academy-customer.module.css";
@@ -23,18 +22,25 @@ export function CustomerAccount({
   bookingsOnly?: boolean;
 }) {
   const pathname = usePathname();
-  const sandboxRole = useSandboxRole();
+  const isClient = useIsClient();
   const sandboxVersion = useSandboxVersion();
   const { data, loading, error, refresh } =
     useCustomerData<CustomerAccountPayload>("/api/bookings/me");
-  const sandboxAccount =
-    sandboxRole !== null && sandboxVersion >= 0 ? getSandboxAccount() : null;
-  const effectiveData = sandboxRole !== null ? sandboxAccount : data;
-  const effectiveLoading = sandboxRole !== null ? false : loading;
-  const effectiveError = sandboxRole !== null ? null : error;
+
+  const localAccount =
+    isClient && sandboxVersion >= 0 ? getSandboxAccount() : null;
+  const useLocalMode =
+    isClient &&
+    !loading &&
+    (Boolean(error) || data?.paymentMode !== "live");
+
+  const effectiveData = useLocalMode ? localAccount : data;
+  const effectiveLoading = useLocalMode ? false : loading;
+  const effectiveError = useLocalMode ? null : error;
   const pendingMembership = effectiveData?.membership?.status === "pending";
+
   useEffect(() => {
-    if (!pendingMembership) return;
+    if (!pendingMembership || useLocalMode) return;
     let checks = 0;
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") {
@@ -44,7 +50,8 @@ export function CustomerAccount({
       if (checks >= 12) clearInterval(timer);
     }, 5_000);
     return () => clearInterval(timer);
-  }, [pendingMembership, refresh]);
+  }, [pendingMembership, useLocalMode, refresh]);
+
   if (effectiveLoading && !effectiveData)
     return (
       <div className={styles.page}>
@@ -60,7 +67,9 @@ export function CustomerAccount({
           Your account
         </h1>
         <div className={styles.empty}>
-          <p>{effectiveError ?? "Sign in to see your bookings and membership."}</p>
+          <p>
+            {effectiveError ?? "Sign in to see your bookings and membership."}
+          </p>
           <div className={styles.actionRow}>
             <Link
               href={`/sign-in?next=${encodeURIComponent(pathname)}`}
@@ -68,13 +77,6 @@ export function CustomerAccount({
             >
               Sign in
             </Link>
-            <button
-              type="button"
-              className="academy-button-secondary"
-              onClick={() => activateSandbox("player")}
-            >
-              Try demo account
-            </button>
             <button className="academy-button-secondary" onClick={refresh}>
               Try again
             </button>
@@ -104,18 +106,15 @@ export function CustomerAccount({
           <Link href="/book" className="academy-button">
             Book a court
           </Link>
-          {sandboxRole === null && (
+          {useLocalMode ? (
+            <Link href="/sign-in" className="academy-button-secondary">
+              {effectiveData.user.email}
+            </Link>
+          ) : (
             <SignOutButton label={effectiveData.user.email} />
           )}
         </div>
       </div>
-      {effectiveData.paymentMode === "test" && (
-        <p className={styles.notice}>
-          {sandboxRole !== null
-            ? "Interactive demo account (Aarav Rawat). Bookings and membership updates persist locally in your browser."
-            : "Online checkout uses test payments. Reservations are saved to your account; test checkout collects no real money."}
-        </p>
-      )}
       <div className={bookingsOnly ? undefined : styles.accountGrid}>
         <section>
           <h2 className={`academy-heading ${styles.sectionHeading}`}>
@@ -143,8 +142,8 @@ export function CustomerAccount({
                   <Link
                     href={
                       booking.status === "held"
-                        ? `/book/review?booking=${encodeURIComponent(booking.id)}${sandboxRole !== null ? "&sandbox=1" : ""}`
-                        : `/app/bookings/confirmation?booking=${encodeURIComponent(booking.id)}${sandboxRole !== null ? "&sandbox=1" : ""}`
+                        ? `/book/review?booking=${encodeURIComponent(booking.id)}`
+                        : `/app/bookings/confirmation?booking=${encodeURIComponent(booking.id)}`
                     }
                   >
                     {booking.status === "held"
@@ -248,13 +247,15 @@ export function CustomerAccount({
           </aside>
         )}
       </div>
-      <button
-        className="academy-button-secondary"
-        onClick={refresh}
-        disabled={effectiveLoading}
-      >
-        {effectiveLoading ? "Refreshing…" : "Refresh account"}
-      </button>
+      {!useLocalMode && (
+        <button
+          className="academy-button-secondary"
+          onClick={refresh}
+          disabled={effectiveLoading}
+        >
+          {effectiveLoading ? "Refreshing…" : "Refresh account"}
+        </button>
+      )}
     </div>
   );
 }

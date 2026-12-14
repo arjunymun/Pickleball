@@ -8,7 +8,8 @@ import {
   type AnalyticsWindowDays,
 } from "@/lib/academy/analytics";
 import { academyFetch } from "@/lib/academy/client";
-import { getSandboxAnalytics, getSandboxRoleClient, useSandboxVersion } from "@/lib/academy/sandbox-store";
+import { getSandboxAnalytics, useSandboxVersion } from "@/lib/academy/sandbox-store";
+import { useAdminWorkspaceMode } from "./admin-workspace-context";
 import { formatCourtTime, indiaDate } from "@/lib/academy/time";
 import { AnalyticsBoard } from "./analytics-board";
 import analyticsStyles from "./analytics.module.css";
@@ -17,6 +18,7 @@ import styles from "./operations.module.css";
 const WINDOW_OPTIONS: AnalyticsWindowDays[] = [7, 14, 30];
 
 export function AcademyAnalytics() {
+  const workspaceMode = useAdminWorkspaceMode();
   const [days, setDays] = useState<AnalyticsWindowDays>(14);
   const [payload, setPayload] = useState<AdminAnalyticsPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -31,7 +33,7 @@ export function AcademyAnalytics() {
     try {
       const endDate = indiaDate();
       const result =
-        getSandboxRoleClient() === "owner"
+        workspaceMode === "local"
           ? getSandboxAnalytics(days, endDate)
           : await academyFetch<AdminAnalyticsPayload>(
               `/api/admin/analytics?days=${days}&endDate=${encodeURIComponent(endDate)}`,
@@ -48,7 +50,7 @@ export function AcademyAnalytics() {
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }
-  }, [days]);
+  }, [days, workspaceMode]);
 
   useEffect(() => {
     void load();
@@ -58,10 +60,10 @@ export function AcademyAnalytics() {
   }, [load]);
 
   useEffect(() => {
-    if (sandboxVersion > 0 && getSandboxRoleClient() === "owner") {
+    if (sandboxVersion > 0 && workspaceMode === "local") {
       void load();
     }
-  }, [sandboxVersion, load]);
+  }, [sandboxVersion, load, workspaceMode]);
 
   function downloadCsv() {
     if (!payload) return;

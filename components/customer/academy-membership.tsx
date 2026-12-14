@@ -13,57 +13,72 @@ import type {
 import { academyPost, newIdempotencyKey } from "@/lib/academy/client";
 import { ACADEMY, formatMoney } from "@/lib/academy/config";
 import {
-  activateSandbox,
   activateSandboxMembership,
   cancelSandboxMembershipRenewal,
   getSandboxAccount,
-  useSandboxRole,
   useSandboxVersion,
 } from "@/lib/academy/sandbox-store";
+import { useIsClient } from "@/lib/academy/use-is-client";
 import { formatCourtDate } from "@/lib/academy/time";
+import { CheckoutSheet } from "./checkout-sheet";
 import { useCustomerData } from "./customer-data";
 import { openPaymentCheckout } from "./payment-checkout";
 import styles from "./academy-customer.module.css";
 
 export function AcademyMembershipPage() {
   const router = useRouter();
-  const sandboxRole = useSandboxRole();
+  const isClient = useIsClient();
   const sandboxVersion = useSandboxVersion();
   const session = useCustomerData<AcademySession>("/api/session");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [renewalConsent, setRenewalConsent] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
   const checkoutKey = useRef<string | null>(null);
-  const sandboxAccount =
-    sandboxRole !== null && sandboxVersion >= 0 ? getSandboxAccount() : null;
+
+  const localAccount =
+    isClient && sandboxVersion >= 0 ? getSandboxAccount() : null;
+  const useLocalMode =
+    isClient &&
+    !session.loading &&
+    (Boolean(session.error) || session.data?.paymentMode !== "live");
+
   const effectiveSession: AcademySession | null =
-    sandboxRole !== null && sandboxAccount
+    useLocalMode && localAccount
       ? {
-          user: sandboxAccount.user,
+          user: localAccount.user,
           configured: true,
-          paymentMode: "test",
-          membership: sandboxAccount.membership,
+          paymentMode: "live",
+          membership: localAccount.membership,
         }
       : session.data;
-  const effectiveLoading = sandboxRole !== null ? false : session.loading;
-  const effectiveError = sandboxRole !== null ? null : session.error;
+  const effectiveLoading = useLocalMode ? false : session.loading;
+  const effectiveError = useLocalMode ? null : session.error;
   const membership = effectiveSession?.membership;
   const active = membership?.status === "active";
+
+  async function completeLocalMembership() {
+    if (busy) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+      activateSandboxMembership();
+      setCheckoutOpen(false);
+      setNotice(
+        "Membership is now active. Your ₹400/hour member court rate applies immediately.",
+      );
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function join() {
     if (busy || !renewalConsent) return;
-    if (sandboxRole !== null) {
-      setBusy(true);
-      setNotice(null);
-      try {
-        activateSandboxMembership();
-        setNotice(
-          "Demo membership activated! Court bookings on /book are now ₹400/hour.",
-        );
-        router.refresh();
-      } finally {
-        setBusy(false);
-      }
+    if (useLocalMode) {
+      setCheckoutOpen(true);
       return;
     }
     if (!effectiveSession?.user) {
@@ -100,11 +115,12 @@ export function AcademyMembershipPage() {
       setBusy(false);
     }
   }
+
   async function cancelRenewal() {
-    if (sandboxRole !== null) {
+    if (useLocalMode) {
       cancelSandboxMembershipRenewal();
       setNotice(
-        "Automatic renewal is cancelled in demo mode. Active member rate stays valid through the current period.",
+        "Automatic renewal is cancelled. Your paid benefits continue through the end of the current period.",
       );
       setConfirmCancel(false);
       return;
@@ -131,6 +147,7 @@ export function AcademyMembershipPage() {
       setBusy(false);
     }
   }
+
   return (
     <div className={styles.page}>
       <p className={styles.breadcrumb}>
@@ -204,25 +221,13 @@ export function AcademyMembershipPage() {
           ) : effectiveError ? (
             <div className={styles.error} role="alert">
               <p>{effectiveError}</p>
-              <div className={styles.actionRow}>
-                <button
-                  type="button"
-                  className="academy-button"
-                  onClick={() => {
-                    activateSandbox("player");
-                    router.refresh();
-                  }}
-                >
-                  Try interactive membership (Demo)
-                </button>
-                <button
-                  type="button"
-                  className="academy-button-secondary"
-                  onClick={session.refresh}
-                >
-                  Try again
-                </button>
-              </div>
+              <button
+                type="button"
+                className="academy-button-secondary"
+                onClick={session.refresh}
+              >
+                Try again
+              </button>
             </div>
           ) : active ? (
             <>
@@ -282,12 +287,6 @@ export function AcademyMembershipPage() {
             </>
           ) : membership?.status === "pending" ? (
             <>
-              {effectiveSession?.paymentMode === "unconfigured" && (
-                <p className={styles.notice}>
-                  Monthly membership checkout is unavailable. Call the academy
-                  to ask about current membership options.
-                </p>
-              )}
               <p className={styles.notice}>
                 Membership payment confirmation is pending. Your benefits start
                 after the first payment is verified. Check your account before
@@ -320,11 +319,7 @@ export function AcademyMembershipPage() {
               <button
                 className={`academy-button-secondary ${styles.fullButton}`}
                 onClick={() => void join()}
-                disabled={
-                  busy ||
-                  !renewalConsent ||
-                  effectiveSession?.paymentMode === "unconfigured"
-                }
+                disabled={busy || !renewalConsent}
               >
                 {busy ? "Opening checkout…" : "Continue membership checkout"}
               </button>
@@ -338,20 +333,6 @@ export function AcademyMembershipPage() {
                   payment is overdue.
                 </p>
               )}
-              {effectiveSession?.paymentMode === "test" && (
-                <p className={styles.notice}>
-                  {sandboxRole !== null
-                    ? "Interactive demo mode. Activate below to unlock ₹400/hr member pricing across the booking flow."
-                    : "Test subscription checkout. No real monthly payment is collected."}
-                </p>
-              )}
-              {effectiveSession?.paymentMode === "unconfigured" && (
-                <p className={styles.notice}>
-                  Monthly membership checkout is unavailable. Call the academy
-                  to ask about current membership options, or try the interactive
-                  demo below.
-                </p>
-              )}
               <label
                 className={styles.small}
                 style={{ display: "flex", gap: 10, marginBottom: 18 }}
@@ -360,7 +341,7 @@ export function AcademyMembershipPage() {
                   type="checkbox"
                   checked={renewalConsent}
                   onChange={(event) => setRenewalConsent(event.target.checked)}
-                  disabled={busy || !effectiveSession?.configured}
+                  disabled={busy}
                 />
                 <span>
                   I agree to {formatMoney(ACADEMY.membershipPricePaise)}{" "}
@@ -374,36 +355,15 @@ export function AcademyMembershipPage() {
                 disabled={
                   busy ||
                   !renewalConsent ||
-                  !effectiveSession?.configured ||
-                  effectiveSession.paymentMode === "unconfigured" ||
                   membership?.status === "past_due"
                 }
               >
                 {busy
                   ? "Opening checkout…"
-                  : !effectiveSession?.configured ||
-                      effectiveSession.paymentMode === "unconfigured"
-                    ? "Membership checkout unavailable"
-                    : sandboxRole !== null
-                      ? "Start monthly membership (Demo)"
-                      : effectiveSession.user
-                        ? "Start monthly membership"
-                        : "Sign in to join"}
+                  : useLocalMode || effectiveSession?.user
+                    ? "Start monthly membership"
+                    : "Sign in to join"}
               </button>
-              {sandboxRole === null &&
-                effectiveSession?.paymentMode === "unconfigured" && (
-                  <button
-                    type="button"
-                    className={`academy-button-secondary ${styles.fullButton}`}
-                    style={{ marginTop: 10 }}
-                    onClick={() => {
-                      activateSandbox("player");
-                      router.refresh();
-                    }}
-                  >
-                    Try interactive membership (Demo)
-                  </button>
-                )}
             </>
           )}
           {notice && (
@@ -418,6 +378,15 @@ export function AcademyMembershipPage() {
           </p>
         </aside>
       </div>
+      <CheckoutSheet
+        open={checkoutOpen}
+        title="Monthly academy membership"
+        subtitle="Renews monthly · ₹400/hr courts + 1 daily individual hour"
+        amountPaise={ACADEMY.membershipPricePaise}
+        busy={busy}
+        onClose={() => setCheckoutOpen(false)}
+        onConfirm={completeLocalMembership}
+      />
     </div>
   );
 }

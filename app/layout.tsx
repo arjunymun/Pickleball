@@ -3,7 +3,6 @@ import { Barlow_Condensed, Source_Sans_3 } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { ACADEMY } from "@/lib/academy/config";
-import { SandboxBar } from "@/components/academy/sandbox-bar";
 import "@/app/globals.css";
 
 const sans = Source_Sans_3({ subsets: ["latin"], variable: "--font-sans", display: "swap" });
@@ -23,7 +22,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en-IN" data-scroll-behavior="smooth">
       <body className={`${sans.variable} ${display.variable} antialiased`}>
         <a className="academy-skip-link" href="#main-content">Skip to content</a>
-        <SandboxBar />
         {children}
         <Analytics />
         <SpeedInsights />

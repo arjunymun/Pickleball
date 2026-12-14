@@ -21,7 +21,8 @@ export function SiteFooter() {
             <Link href="/contact">Contact</Link>
             <Link href="/terms">Terms</Link>
             <Link href="/privacy">Privacy</Link>
-            <Link href="/demo">Project walkthrough</Link>
+            <Link href="/admin">Staff portal</Link>
+            <Link href="/demo">Architecture</Link>
           </nav>
         </div>
         <div className="academy-footer__bottom">

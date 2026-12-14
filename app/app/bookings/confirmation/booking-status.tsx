@@ -1,38 +1,46 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CheckCircle2, Clock3 } from "lucide-react";
 import type { CustomerAccountPayload } from "@/lib/academy/contracts";
 import { formatMoney, ACADEMY } from "@/lib/academy/config";
 import {
   getSandboxAccount,
-  switchSandboxRole,
-  useSandboxRole,
   useSandboxVersion,
 } from "@/lib/academy/sandbox-store";
+import { useIsClient } from "@/lib/academy/use-is-client";
 import { formatCourtDate, formatCourtTime } from "@/lib/academy/time";
 import { useCustomerData } from "@/components/customer/customer-data";
 import styles from "@/components/customer/academy-customer.module.css";
 
 export function BookingStatus({ bookingId }: { bookingId: string | null }) {
-  const router = useRouter();
-  const sandboxRole = useSandboxRole();
+  const isClient = useIsClient();
   const sandboxVersion = useSandboxVersion();
   const { data, error, loading, refresh } =
     useCustomerData<CustomerAccountPayload>("/api/bookings/me");
   const [checksEnded, setChecksEnded] = useState(false);
-  const sandboxAccount =
-    sandboxRole !== null && sandboxVersion >= 0 ? getSandboxAccount() : null;
-  const effectiveData = sandboxRole !== null ? sandboxAccount : data;
-  const effectiveLoading = sandboxRole !== null ? false : loading;
-  const effectiveError = sandboxRole !== null ? null : error;
+
+  const localAccount =
+    isClient && sandboxVersion >= 0 ? getSandboxAccount() : null;
+  const localBooking = localAccount?.bookings.find(
+    (item) => item.id === bookingId,
+  );
+  const useLocalMode =
+    isClient &&
+    (Boolean(localBooking) ||
+      Boolean(error) ||
+      (!loading && data?.paymentMode !== "live"));
+
+  const effectiveData = useLocalMode ? localAccount : data;
+  const effectiveLoading = useLocalMode ? false : loading;
+  const effectiveError = useLocalMode ? null : error;
   const booking = effectiveData?.bookings.find((item) => item.id === bookingId);
   const waiting =
     booking?.status === "held" && booking.paymentStatus === "pending";
+
   useEffect(() => {
-    if (!waiting) return;
+    if (!waiting || useLocalMode) return;
     let count = 0;
     const interval = setInterval(() => {
       count++;
@@ -43,7 +51,8 @@ export function BookingStatus({ bookingId }: { bookingId: string | null }) {
       }
     }, 5_000);
     return () => clearInterval(interval);
-  }, [waiting, refresh]);
+  }, [waiting, useLocalMode, refresh]);
+
   if (!bookingId)
     return (
       <div className={styles.page}>
@@ -70,7 +79,9 @@ export function BookingStatus({ bookingId }: { bookingId: string | null }) {
           <h1 className="academy-heading">
             We couldn&apos;t find your booking.
           </h1>
-          <p>{effectiveError ?? "This booking is not available in your account."}</p>
+          <p>
+            {effectiveError ?? "This booking is not available in your account."}
+          </p>
           <div className={styles.actionRow}>
             <button className="academy-button-secondary" onClick={refresh}>
               Check again
@@ -113,13 +124,6 @@ export function BookingStatus({ bookingId }: { bookingId: string | null }) {
               ? "Your booking will be confirmed after payment is verified. Check its status before making another payment."
               : "The latest status of your reservation is shown below."}
         </p>
-        {effectiveData?.paymentMode === "test" && booking.source === "online" && (
-          <p className={styles.notice}>
-            {sandboxRole !== null
-              ? "Demo booking confirmed locally. Switch to Club Owner Desk below to inspect this booking on the 4-court operations board."
-              : "Test payment booking. No real charge was collected."}
-          </p>
-        )}
         <div className={styles.review}>
           <dl className={styles.statusDetails}>
             <div>
@@ -166,18 +170,10 @@ export function BookingStatus({ bookingId }: { bookingId: string | null }) {
           <Link href="/app/bookings" className="academy-button">
             Your bookings
           </Link>
-          {sandboxRole !== null ? (
-            <button
-              type="button"
-              className="academy-button-secondary"
-              onClick={() => {
-                switchSandboxRole("owner");
-                router.push("/admin");
-                router.refresh();
-              }}
-            >
-              View on Club Owner Desk →
-            </button>
+          {useLocalMode ? (
+            <Link href="/book" className="academy-button-secondary">
+              Book another court
+            </Link>
           ) : (
             <button
               className="academy-button-secondary"

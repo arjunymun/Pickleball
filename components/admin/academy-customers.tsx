@@ -6,16 +6,17 @@ import { ACADEMY, formatMoney } from "@/lib/academy/config";
 import type { AcademyAttendance, AcademyCustomer, AdminCustomersPayload } from "@/lib/academy/contracts";
 import {
   getSandboxCustomers,
-  getSandboxRoleClient,
   sandboxRecordAttendance,
   sandboxSaveCustomerNote,
 } from "@/lib/academy/sandbox-store";
+import { useAdminWorkspaceMode } from "./admin-workspace-context";
 import { formatCourtDate, formatCourtTime, indiaDate } from "@/lib/academy/time";
 import { OperationsDialog } from "./operations-dialog";
 import { paidMember, requestKey } from "./operations-utils";
 import styles from "./operations.module.css";
 
 export function AcademyCustomers() {
+  const workspaceMode = useAdminWorkspaceMode();
   const [customers, setCustomers] = useState<AcademyCustomer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -28,13 +29,13 @@ export function AcademyCustomers() {
     setLoading(true); setError("");
     try {
       const result =
-        getSandboxRoleClient() === "owner"
+        workspaceMode === "local"
           ? getSandboxCustomers()
           : await academyFetch<AdminCustomersPayload>("/api/admin/customers");
       if (version === requestVersion.current) setCustomers(result.customers);
     } catch (failure) { if (version === requestVersion.current) setError(failure instanceof Error ? failure.message : "Unable to load players."); }
     finally { if (version === requestVersion.current) setLoading(false); }
-  }, []);
+  }, [workspaceMode]);
   useEffect(() => { void load(); return () => { requestVersion.current += 1; }; }, [load]);
   const query = search.trim().toLowerCase();
   const visible = customers.filter((customer) => [customer.name, customer.email, customer.phone ?? ""].some((value) => value.toLowerCase().includes(query)));
@@ -54,6 +55,7 @@ export function AcademyCustomers() {
 }
 
 function PlayerDetails({ customer, onClose, onSaved }: { customer: AcademyCustomer; onClose: () => void; onSaved: (message: string) => Promise<void> }) {
+  const workspaceMode = useAdminWorkspaceMode();
   const [note, setNote] = useState(customer.note ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -65,7 +67,7 @@ function PlayerDetails({ customer, onClose, onSaved }: { customer: AcademyCustom
     setBusy(true); setError("");
     try {
       if (!note.trim()) throw new Error("Write a note before saving.");
-      if (getSandboxRoleClient() === "owner") {
+      if (workspaceMode === "local") {
         sandboxSaveCustomerNote(customer.id, note.trim());
       } else {
         await academyPost<{ ok: true }>(`/api/admin/customers/${customer.id}/notes`, { body: note.trim() });
@@ -79,7 +81,7 @@ function PlayerDetails({ customer, onClose, onSaved }: { customer: AcademyCustom
     setBusy(true); setError("");
     try {
       const body = { customerId: customer.id, date: today };
-      if (getSandboxRoleClient() === "owner") {
+      if (workspaceMode === "local") {
         sandboxRecordAttendance(customer.id, today);
       } else {
         await academyPost<{ attendance: AcademyAttendance }>("/api/admin/attendance", { ...body, idempotencyKey: requestKey(retry, body) });

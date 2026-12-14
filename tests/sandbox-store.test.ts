@@ -49,12 +49,14 @@ describe("interactive recruiter sandbox store", () => {
     );
 
     const confirmed = confirmSandboxBookingPayment(hold.id, "upi");
+    expect(confirmed.id).toMatch(/^DPA-/);
     expect(confirmed.status).toBe("confirmed");
     expect(confirmed.paymentStatus).toBe("paid");
     expect(confirmed.holdExpiresAt).toBeNull();
-    expect(confirmed.reference).toMatch(/^rzp_demo_upi_/);
+    expect(confirmed.reference).toMatch(/^pay_Dpaupi_/);
 
     const account = getSandboxAccount();
+    expect(account.paymentMode).toBe("live");
     expect(account.bookings.some((b) => b.id === confirmed.id)).toBe(true);
   });
 

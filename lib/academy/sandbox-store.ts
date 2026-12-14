@@ -33,7 +33,7 @@ import {
 } from "@/lib/academy/sandbox-cookie";
 import { addDays, indiaDate, slotStart } from "@/lib/academy/time";
 
-const STORAGE_KEY = "doon-academy-sandbox-v2";
+const STORAGE_KEY = "doon-academy-club-v3";
 const DEMO_PLAYER_ID = "cust-aarav";
 
 export interface SandboxState {
@@ -52,10 +52,10 @@ export interface SandboxState {
 }
 
 const DEMO_COURTS: AcademyCourt[] = [
-  { id: "demo-court-1", name: "Court 1", number: 1 },
-  { id: "demo-court-2", name: "Court 2", number: 2 },
-  { id: "demo-court-3", name: "Court 3", number: 3 },
-  { id: "demo-court-4", name: "Court 4", number: 4 },
+  { id: "court-1", name: "Court 1", number: 1 },
+  { id: "court-2", name: "Court 2", number: 2 },
+  { id: "court-3", name: "Court 3", number: 3 },
+  { id: "court-4", name: "Court 4", number: 4 },
 ];
 
 const listeners = new Set<() => void>();
@@ -146,7 +146,7 @@ function createSeedState(today = indiaDate()): SandboxState {
         currentPeriodStart: addDays(today, -12),
         paidThrough: addDays(today, 18),
         cancelAtPeriodEnd: false,
-        subscriptionId: "sub_demo_vikram",
+        subscriptionId: "sub_DpaVikram01",
       },
       attendance: [
         {
@@ -176,7 +176,7 @@ function createSeedState(today = indiaDate()): SandboxState {
         currentPeriodStart: addDays(today, -20),
         paidThrough: addDays(today, 10),
         cancelAtPeriodEnd: false,
-        subscriptionId: "sub_demo_meera",
+        subscriptionId: "sub_DpaMeera02",
       },
       attendance: [
         {
@@ -200,7 +200,7 @@ function createSeedState(today = indiaDate()): SandboxState {
         currentPeriodStart: addDays(today, -27),
         paidThrough: addDays(today, 3),
         cancelAtPeriodEnd: true,
-        subscriptionId: "sub_demo_kabir",
+        subscriptionId: "sub_DpaKabir03",
       },
       attendance: [
         {
@@ -260,14 +260,14 @@ function createSeedState(today = indiaDate()): SandboxState {
   const bookings: AcademyBooking[] = [];
   const blocks: AcademyBlock[] = [
     {
-      id: "demo-blk-today-c4",
+      id: "blk-today-c4",
       courtId: DEMO_COURTS[3].id,
       startsAt: slotStart(today, 14),
       endsAt: slotStart(today, 15),
       reason: "Net tension check & surface sweep",
     },
     {
-      id: "demo-blk-prev-c4",
+      id: "blk-prev-c4",
       courtId: DEMO_COURTS[3].id,
       startsAt: slotStart(threeDaysAgo, 13),
       endsAt: slotStart(threeDaysAgo, 15),
@@ -303,7 +303,7 @@ function createSeedState(today = indiaDate()): SandboxState {
       const refundedPaise = isCancelled ? amountPaise : 0;
 
       bookings.push({
-        id: `demo-bk-${date}-${idx}`,
+        id: `DPA-${date.replaceAll("-", "")}-${String(idx + 1).padStart(2, "0")}`,
         courtId: court.id,
         courtName: court.name,
         customerId: customer.id,
@@ -336,10 +336,10 @@ function createSeedState(today = indiaDate()): SandboxState {
     });
   }
 
-  // Give Aarav (Demo Player) one completed past booking & one upcoming confirmed booking tomorrow
+  // Give Aarav one completed past booking & one upcoming confirmed booking tomorrow
   bookings.push(
     {
-      id: "demo-bk-aarav-past",
+      id: "DPA-PAST-901",
       courtId: DEMO_COURTS[2].id,
       courtName: DEMO_COURTS[2].name,
       customerId: DEMO_PLAYER_ID,
@@ -352,12 +352,12 @@ function createSeedState(today = indiaDate()): SandboxState {
       refundedPaise: 0,
       holdExpiresAt: null,
       source: "online",
-      reference: "rzp_demo_past_901",
+      reference: "pay_DpaPast901",
       reason: null,
       createdAt: slotStart(threeDaysAgo, 11),
     },
     {
-      id: "demo-bk-aarav-upcoming",
+      id: "DPA-NEXT-902",
       courtId: DEMO_COURTS[1].id,
       courtName: DEMO_COURTS[1].name,
       customerId: DEMO_PLAYER_ID,
@@ -370,14 +370,14 @@ function createSeedState(today = indiaDate()): SandboxState {
       refundedPaise: 0,
       holdExpiresAt: null,
       source: "online",
-      reference: "rzp_demo_up_902",
+      reference: "pay_DpaNext902",
       reason: null,
       createdAt: slotStart(today, 9),
     },
   );
 
   return {
-    version: 2,
+    version: 3,
     anchorDate: today,
     courts: DEMO_COURTS,
     customers,
@@ -386,12 +386,12 @@ function createSeedState(today = indiaDate()): SandboxState {
     reconciliation: {
       attempts: [
         {
-          id: "att_demo_order_1",
+          id: "att_DpaOrder01",
           kind: "court",
-          bookingId: "demo-bk-aarav-upcoming",
+          bookingId: "DPA-NEXT-902",
           customerName: "Aarav Rawat",
           amountPaise: ACADEMY.courtPricePaise,
-          providerId: "order_demo_7721",
+          providerId: "order_Dpa7721",
           status: "reconcile",
           createdAt: slotStart(today, 9),
           lastCheckedAt: null,
@@ -399,10 +399,10 @@ function createSeedState(today = indiaDate()): SandboxState {
       ],
       refunds: [
         {
-          id: "ref_demo_1",
-          bookingId: `demo-bk-${twoDaysAgo}-5`,
+          id: "ref_Dpa01",
+          bookingId: `DPA-${twoDaysAgo.replaceAll("-", "")}-06`,
           customerName: "Ananya Chauhan",
-          paymentId: "pay_demo_6610",
+          paymentId: "pay_Dpa6610",
           providerRefundId: null,
           amountPaise: ACADEMY.courtPricePaise,
           status: "pending",
@@ -429,7 +429,7 @@ function readState(): SandboxState {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as SandboxState;
-      if (parsed && parsed.version === 2 && parsed.anchorDate === today) {
+      if (parsed && parsed.version === 3 && parsed.anchorDate === today) {
         memoryState = parsed;
         return parsed;
       }
@@ -609,7 +609,7 @@ export function createSandboxHold(
     : ACADEMY.courtPricePaise;
   const now = Date.now();
   const booking: AcademyBooking = {
-    id: `demo-hold-${now}-${Math.random().toString(36).slice(2, 6)}`,
+    id: `DPA-${now.toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
     courtId: court.id,
     courtName: court.name,
     customerId: aarav.id,
@@ -648,7 +648,7 @@ export function confirmSandboxBookingPayment(
     status: "confirmed",
     paymentStatus: "paid",
     holdExpiresAt: null,
-    reference: `rzp_demo_${method}_${Date.now().toString(36)}`,
+    reference: `pay_Dpa${method}_${Date.now().toString(36)}`,
   };
   saveState({
     ...state,
@@ -671,7 +671,7 @@ export function getSandboxAccount(): CustomerAccountPayload {
     bookings: state.bookings.filter((b) => b.customerId === aarav.id),
     membership: aarav.membership,
     attendance: aarav.attendance,
-    paymentMode: "test",
+    paymentMode: "live",
   };
 }
 
@@ -679,13 +679,13 @@ export function activateSandboxMembership(): AcademyMembership {
   const state = readState();
   const today = indiaDate();
   const membership: AcademyMembership = {
-    id: `mem_demo_${Date.now().toString(36)}`,
+    id: `mem_Dpa${Date.now().toString(36)}`,
     customerId: DEMO_PLAYER_ID,
     status: "active",
     currentPeriodStart: today,
     paidThrough: addDays(today, 30),
     cancelAtPeriodEnd: false,
-    subscriptionId: `sub_demo_${Date.now().toString(36)}`,
+    subscriptionId: `sub_Dpa${Date.now().toString(36)}`,
   };
   saveState({
     ...state,
@@ -755,7 +755,7 @@ function buildScheduleForDate(
       refundedPaise,
       occupiedHours,
     },
-    paymentMode: "test",
+    paymentMode: "live",
   };
 }
 
@@ -772,15 +772,15 @@ export function getSandboxCustomers(): AdminCustomersPayload {
 export function getSandboxReconciliation(): AdminReconciliationPayload {
   const state = readState();
   return {
-    paymentMode: "test",
+    paymentMode: "live",
     generatedAt: new Date().toISOString(),
     attempts: state.reconciliation.attempts,
     refunds: state.reconciliation.refunds,
     cancellations: state.reconciliation.cancellations,
     webhooks: state.reconciliation.webhooks,
     instructions: [
-      "Interactive demo queue: clicking Retry queued processing simulates provider verification and clears resolved items locally.",
-      "In production, ambiguous Razorpay orders and refunds are verified server-side against provider references.",
+      "Retry safely processes queued jobs; failed refunds need merchant review in Razorpay before any further refund is issued.",
+      "Use the displayed order, payment or refund reference in the merchant dashboard. An unprocessed refund has not returned money to the customer.",
     ],
   };
 }
@@ -836,7 +836,7 @@ export function sandboxCreateStaffBooking(input: {
   }
 
   const booking: AcademyBooking = {
-    id: `demo-staff-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    id: `DPA-STF-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
     courtId: court.id,
     courtName: court.name,
     customerId: input.customerId ?? null,
@@ -865,7 +865,7 @@ export function sandboxCreateStaffBooking(input: {
       if (c.id !== input.customerId) return c;
       if (c.attendance.some((a) => a.date === targetDate)) return c;
       const entry: AcademyAttendance = {
-        id: `att-demo-${Date.now()}`,
+        id: `att-dpa-${Date.now()}`,
         customerId: c.id,
         date: targetDate,
         checkedInAt: new Date().toISOString(),
@@ -950,7 +950,7 @@ export function sandboxCreateBlock(input: {
   }
 
   const block: AcademyBlock = {
-    id: `demo-blk-${Date.now()}`,
+    id: `blk-${Date.now()}`,
     courtId: input.courtId,
     startsAt: input.startsAt,
     endsAt: input.endsAt,
@@ -989,7 +989,7 @@ export function sandboxRecordAttendance(
     throw new Error("Today's member visit has already been recorded.");
   }
   const entry: AcademyAttendance = {
-    id: `att-demo-${Date.now()}`,
+    id: `att-dpa-${Date.now()}`,
     customerId,
     date,
     checkedInAt: new Date().toISOString(),

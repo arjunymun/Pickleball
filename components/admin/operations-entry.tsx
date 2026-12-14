@@ -6,10 +6,10 @@ import { ACADEMY, formatMoney } from "@/lib/academy/config";
 import type { AcademyBlock, AcademyBooking, AcademyCourt, AcademyCustomer, AdminCustomersPayload, PaymentStatus, StaffBookingSource } from "@/lib/academy/contracts";
 import {
   getSandboxCustomers,
-  getSandboxRoleClient,
   sandboxCreateBlock,
   sandboxCreateStaffBooking,
 } from "@/lib/academy/sandbox-store";
+import { useAdminWorkspaceMode } from "./admin-workspace-context";
 import { indiaDate, slotStart } from "@/lib/academy/time";
 import { hourEnd, paidMember, parseRupees, requestKey, sourceLabels } from "./operations-utils";
 import styles from "./operations.module.css";
@@ -19,6 +19,7 @@ const externalSources = ["playo", "hudle", "district"];
 type EntryProps = { date: string; courts: AcademyCourt[]; courtId: string; hour: number; onSaved: (message: string) => Promise<void>; onBusyChange: (busy: boolean) => void };
 
 export function BookingEntry({ date, courts, courtId: initialCourt, hour: initialHour, onSaved, onBusyChange }: EntryProps) {
+  const workspaceMode = useAdminWorkspaceMode();
   const [courtId, setCourtId] = useState(initialCourt);
   const [hour, setHour] = useState(initialHour);
   const [source, setSource] = useState<StaffBookingSource>("walk_in");
@@ -35,13 +36,13 @@ export function BookingEntry({ date, courts, courtId: initialCourt, hour: initia
   const retry = useRef<{ signature: string; key: string } | null>(null);
   useEffect(() => {
     let active = true;
-    if (getSandboxRoleClient() === "owner") {
+    if (workspaceMode === "local") {
       setCustomers(getSandboxCustomers().customers);
       return;
     }
     academyFetch<AdminCustomersPayload>("/api/admin/customers").then((result) => { if (active) setCustomers(result.customers); }).catch((failure: unknown) => { if (active) setLookupError(failure instanceof Error ? failure.message : "Player lookup unavailable."); });
     return () => { active = false; };
-  }, []);
+  }, [workspaceMode]);
   const member = customers.find((customer) => customer.id === customerId);
   const activeMember = paidMember(member?.membership ?? null, slotStart(date, hour));
   const benefitUsed = Boolean(member?.attendance.some((entry) => entry.date === date));
@@ -74,7 +75,7 @@ export function BookingEntry({ date, courts, courtId: initialCourt, hour: initia
       if (source === "individual_play" && amountPaise === 0 && benefitUsed) throw new Error("This player's included hour has already been recorded today. Charge for an additional hour and explain the price override.");
       const body = { courtId, startsAt: slotStart(date, hour), source, customerName: customerName.trim(), customerId: customerId || undefined, reference: reference.trim() || undefined, amountPaise, paymentStatus, reason: reason.trim() || undefined };
       const savedBooking =
-        getSandboxRoleClient() === "owner"
+        workspaceMode === "local"
           ? sandboxCreateStaffBooking({
               ...body,
               paymentStatus: paymentStatus as PaymentStatus,
@@ -97,6 +98,7 @@ export function BookingEntry({ date, courts, courtId: initialCourt, hour: initia
 }
 
 export function BlockEntry({ date, courts, courtId: initialCourt, hour: initialHour, onSaved, onBusyChange }: EntryProps) {
+  const workspaceMode = useAdminWorkspaceMode();
   const [courtId, setCourtId] = useState(initialCourt);
   const [startHour, setStartHour] = useState(initialHour);
   const [endHour, setEndHour] = useState(initialHour + 1);
@@ -110,7 +112,7 @@ export function BlockEntry({ date, courts, courtId: initialCourt, hour: initialH
       if (endHour <= startHour) throw new Error("The block must end after it starts.");
       if (reason.trim().length < 3) throw new Error("Enter a maintenance reason using at least three characters.");
       const body = { courtId, startsAt: slotStart(date, startHour), endsAt: hourEnd(date, endHour), reason: reason.trim() };
-      if (getSandboxRoleClient() === "owner") {
+      if (workspaceMode === "local") {
         sandboxCreateBlock(body);
       } else {
         await academyPost<{ block: AcademyBlock }>("/api/admin/blocks", { ...body, idempotencyKey: requestKey(retry, body) });

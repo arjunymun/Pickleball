@@ -64,7 +64,7 @@ afterEach(() => {
   mockState.paymentMode = "unconfigured";
 });
 
-it("offers a direct call action without implying availability reserves a court", () => {
+it("provides an interactive Continue hold flow with transparent pricing", () => {
   const date = addDays(indiaDate(), 1);
   setScenario(date, 23);
   const html = renderToStaticMarkup(
@@ -74,10 +74,10 @@ it("offers a direct call action without implying availability reserves a court",
     }),
   );
 
-  expect(html).toContain(`href="${ACADEMY.phoneHref}"`);
-  expect(html).toContain("Call to reserve");
-  expect(html).toContain("Checking availability does not reserve this court");
+  expect(html).toContain("Continue");
+  expect(html).toContain("Continue creates a ten-minute hold");
   expect(html).toContain('aria-label="Court 1, selected"');
+  expect(html).not.toContain("Call to reserve");
 });
 
 it("explains that Continue creates the hold before payment", () => {

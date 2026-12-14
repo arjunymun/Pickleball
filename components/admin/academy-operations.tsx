@@ -5,12 +5,12 @@ import { academyFetch, academyPost } from "@/lib/academy/client";
 import { formatMoney } from "@/lib/academy/config";
 import type { AcademyBlock, AcademyBooking, AdminSchedulePayload } from "@/lib/academy/contracts";
 import {
-  getSandboxRoleClient,
   getSandboxSchedule,
   sandboxBookingAction,
   sandboxRemoveBlock,
   useSandboxVersion,
 } from "@/lib/academy/sandbox-store";
+import { useAdminWorkspaceMode } from "./admin-workspace-context";
 import { addDays, formatCourtDate, formatCourtTime, indiaDate, isValidDate } from "@/lib/academy/time";
 import { BookingEntry, BlockEntry } from "./operations-entry";
 import { OperationsDialog } from "./operations-dialog";
@@ -21,6 +21,7 @@ import { CourtTimeline } from "./court-timeline";
 type Selection = { kind: "booking"; booking: AcademyBooking } | { kind: "block"; block: AcademyBlock } | { kind: "entry"; courtId: string; hour: number } | { kind: "maintenance"; courtId: string; hour: number };
 
 export function AcademyOperations() {
+  const workspaceMode = useAdminWorkspaceMode();
   const [date, setDate] = useState(() => indiaDate());
   const [payload, setPayload] = useState<AdminSchedulePayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -39,23 +40,23 @@ export function AcademyOperations() {
     setError("");
     try {
       const result =
-        getSandboxRoleClient() === "owner"
+        workspaceMode === "local"
           ? getSandboxSchedule(date)
           : await academyFetch<AdminSchedulePayload>(`/api/admin/schedule?date=${encodeURIComponent(date)}`);
       if (version === requestVersion.current) { setPayload(result); setUpdatedAt(new Date().toISOString()); setClock(new Date().getTime()); }
     } catch (failure) {
       if (version === requestVersion.current) setError(failure instanceof Error ? failure.message : "Unable to load the court schedule.");
     } finally { if (version === requestVersion.current) setLoading(false); }
-  }, [date]);
+  }, [date, workspaceMode]);
   useEffect(() => {
     void refresh();
     return () => { requestVersion.current += 1; };
   }, [refresh]);
   useEffect(() => {
-    if (sandboxVersion > 0 && getSandboxRoleClient() === "owner") {
+    if (sandboxVersion > 0 && workspaceMode === "local") {
       void refresh();
     }
-  }, [sandboxVersion, refresh]);
+  }, [sandboxVersion, refresh, workspaceMode]);
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 60_000);
     return () => window.clearInterval(timer);
@@ -89,6 +90,7 @@ export function AcademyOperations() {
 }
 
 function BookingDetails({ booking, onClose, onSaved }: { booking: AcademyBooking; onClose: () => void; onSaved: (message: string) => Promise<void> }) {
+  const workspaceMode = useAdminWorkspaceMode();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [cancelling, setCancelling] = useState(false);
@@ -110,7 +112,7 @@ function BookingDetails({ booking, onClose, onSaved }: { booking: AcademyBooking
       }
       const body = { action: actionName, ...(actionName === "cancel" ? { reason: reason.trim(), refundPaise } : {}) };
       const updatedBooking =
-        getSandboxRoleClient() === "owner"
+        workspaceMode === "local"
           ? sandboxBookingAction(
               booking.id,
               actionName,
@@ -131,12 +133,13 @@ function BookingDetails({ booking, onClose, onSaved }: { booking: AcademyBooking
 }
 
 function BlockDetails({ block, onClose, onSaved }: { block: AcademyBlock; onClose: () => void; onSaved: (message: string) => Promise<void> }) {
+  const workspaceMode = useAdminWorkspaceMode();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function remove() {
     setBusy(true); setError("");
     try {
-      if (getSandboxRoleClient() === "owner") {
+      if (workspaceMode === "local") {
         sandboxRemoveBlock(block.id);
       } else {
         await academyFetch<{ ok: true }>(`/api/admin/blocks/${block.id}`, { method: "DELETE" });

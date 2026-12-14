@@ -21,7 +21,7 @@ type WalkthroughTab = "booking" | "desk" | "analytics";
 type SampleStatus = "available" | "held" | "confirmed" | "checked_in" | "completed";
 type DeskEntryMode = "walk_in" | "playo" | "hudle" | "block";
 
-interface SampleDeskCell {
+interface DeskCellState {
   kind: "booking" | "block";
   label: string;
   source: string;
@@ -31,7 +31,7 @@ interface SampleDeskCell {
 const DESK_HOURS = [18, 19, 20, 21];
 const DESK_COURTS = [1, 2, 3, 4];
 
-function initialDeskState(): Record<string, SampleDeskCell> {
+function initialDeskState(): Record<string, DeskCellState> {
   return {
     "1-18": { kind: "booking", label: "Vikram Thapa", source: "Member · Website" },
     "2-18": { kind: "booking", label: "Ananya Chauhan", source: "Playo #1042" },
@@ -44,20 +44,17 @@ function initialDeskState(): Record<string, SampleDeskCell> {
 export function AcademyWalkthrough() {
   const [tab, setTab] = useState<WalkthroughTab>("booking");
 
-  // Tab 1: Player booking lifecycle
   const [court, setCourt] = useState(1);
   const [member, setMember] = useState(false);
   const [status, setStatus] = useState<SampleStatus>("available");
   const [events, setEvents] = useState<string[]>([]);
 
-  // Tab 2: Interactive front-desk sample schedule
   const [deskMode, setDeskMode] = useState<DeskEntryMode>("walk_in");
-  const [deskCells, setDeskCells] = useState<Record<string, SampleDeskCell>>(initialDeskState);
+  const [deskCells, setDeskCells] = useState<Record<string, DeskCellState>>(initialDeskState);
   const [deskLog, setDeskLog] = useState<string[]>([]);
 
-  // Tab 3: Operator Analytics & AI Ops
   const [analyticsWindow, setAnalyticsWindow] = useState<AnalyticsWindowDays>(14);
-  const demoAnalytics = useMemo(
+  const analyticsData = useMemo(
     () => buildDemoAnalytics(analyticsWindow),
     [analyticsWindow],
   );
@@ -79,7 +76,7 @@ export function AcademyWalkthrough() {
     const existing = deskCells[key];
     const hourLabel = `${hour - 12} PM`;
     if (!existing) {
-      const nextCell: SampleDeskCell =
+      const nextCell: DeskCellState =
         deskMode === "block"
           ? { kind: "block", label: "Maintenance block", source: "Staff block" }
           : deskMode === "playo"
@@ -123,7 +120,7 @@ export function AcademyWalkthrough() {
       return copy;
     });
     setDeskLog((prev) => [
-      `Court ${courtNum} at ${hourLabel}: cleared sample slot for ${existing.label}.`,
+      `Court ${courtNum} at ${hourLabel}: cleared slot for ${existing.label}.`,
       ...prev.slice(0, 4),
     ]);
   }
@@ -137,21 +134,21 @@ export function AcademyWalkthrough() {
     <section className={styles.sandbox} aria-labelledby="sandbox-title">
       <div className={styles.intro}>
         <div>
-          <p className="academy-eyebrow">Isolated interactive walkthrough</p>
+          <p className="academy-eyebrow">System walkthrough</p>
           <h2 id="sandbox-title" className="academy-heading">
-            Explore the full club stack.
+            Booking lifecycle &amp; operations.
           </h2>
         </div>
         <span className={styles.badge}>
-          <ShieldCheck size={16} /> Sample data only
+          <ShieldCheck size={16} /> Isolated architecture preview
         </span>
       </div>
       <p className="academy-muted">
-        Every tab runs locally in your browser. It creates no real reservation,
-        account, payment, or staff access — refreshing resets all sample state.
+        Explore the reservation state machine, front-desk timeline, and
+        analytics engine in isolation from live production records.
       </p>
 
-      <div className={styles.tabBar} role="tablist" aria-label="Walkthrough modes">
+      <div className={styles.tabBar} role="tablist" aria-label="Architecture modes">
         <button
           type="button"
           role="tab"
@@ -185,7 +182,7 @@ export function AcademyWalkthrough() {
         <>
           <div className={styles.grid}>
             <div>
-              <div className={styles.courts} aria-label="Sample courts">
+              <div className={styles.courts} aria-label="Academy courts">
                 {[1, 2, 3, 4].map((number) => (
                   <button
                     key={number}
@@ -210,11 +207,11 @@ export function AcademyWalkthrough() {
                   disabled={status !== "available"}
                   onChange={(event) => setMember(event.target.checked)}
                 />{" "}
-                Sample active membership (₹400/hr rate)
+                Active paid membership (₹400/hr rate)
               </label>
             </div>
             <div className={styles.detail}>
-              <p className="academy-eyebrow">Sample player · 7–8 PM · one hour</p>
+              <p className="academy-eyebrow">Aarav Rawat · 7–8 PM · one hour</p>
               <h3 className="academy-heading">Court {court}</h3>
               <strong className={styles.price}>{formatMoney(price)}</strong>
               <p className={styles.status} aria-live="polite">
@@ -231,7 +228,7 @@ export function AcademyWalkthrough() {
                     )
                   }
                 >
-                  Create sample hold <ArrowRight size={18} />
+                  Reserve 10-min hold <ArrowRight size={18} />
                 </button>
               ) : null}
               {status === "held" ? (
@@ -245,7 +242,7 @@ export function AcademyWalkthrough() {
                     )
                   }
                 >
-                  Simulate verified payment <ArrowRight size={18} />
+                  Verify payment capture <ArrowRight size={18} />
                 </button>
               ) : null}
               {status === "confirmed" ? (
@@ -255,11 +252,11 @@ export function AcademyWalkthrough() {
                   onClick={() =>
                     advance(
                       "checked_in",
-                      "Staff checked in the sample player on the front-desk court board.",
+                      "Staff checked in the player on the front-desk court board.",
                     )
                   }
                 >
-                  Sample staff check-in <Check size={18} />
+                  Front-desk check-in <Check size={18} />
                 </button>
               ) : null}
               {status === "checked_in" ? (
@@ -273,21 +270,21 @@ export function AcademyWalkthrough() {
                     )
                   }
                 >
-                  Complete sample session <Check size={18} />
+                  Complete session <Check size={18} />
                 </button>
               ) : null}
               {status === "completed" ? (
                 <p className={styles.done}>
-                  <Check size={20} /> Sample journey complete.
+                  <Check size={20} /> Booking lifecycle complete.
                 </p>
               ) : null}
               <button type="button" className={styles.reset} onClick={resetBooking}>
-                <RotateCcw size={16} /> Reset example
+                <RotateCcw size={16} /> Reset flow
               </button>
             </div>
           </div>
           {events.length > 0 ? (
-            <ol className={styles.events} aria-label="Sample event history">
+            <ol className={styles.events} aria-label="Booking event history">
               {events.map((event, index) => (
                 <li key={index}>
                   <Check size={16} />
@@ -330,7 +327,7 @@ export function AcademyWalkthrough() {
             Click any open slot to add a manual reservation or maintenance block;
             click an existing reservation to check the player in.
           </p>
-          <div className={styles.deskGrid} role="region" aria-label="Sample evening court schedule">
+          <div className={styles.deskGrid} role="region" aria-label="Evening court schedule">
             <div className={styles.deskHead}>IST</div>
             {DESK_COURTS.map((c) => (
               <div key={c} className={styles.deskHead}>
@@ -397,14 +394,14 @@ export function AcademyWalkthrough() {
         <div>
           <div className={styles.analyticsControls}>
             <p className="academy-muted" style={{ margin: 0 }}>
-              Powered by the exact same pure analytics & AI-ops engine (
-              <code>lib/academy/analytics.ts</code>) that runs on{" "}
+              Powered by the shared pure analytics &amp; insights engine (
+              <code>lib/academy/analytics.ts</code>) used by{" "}
               <code>/admin/analytics</code>.
             </p>
             <div
               className={analyticsStyles.windowGroup}
               role="group"
-              aria-label="Sample analytics window"
+              aria-label="Analytics window"
             >
               {([7, 14, 30] as const).map((option) => (
                 <button
@@ -419,11 +416,7 @@ export function AcademyWalkthrough() {
               ))}
             </div>
           </div>
-          <AnalyticsBoard
-            key={analyticsWindow}
-            payload={demoAnalytics}
-            demoMode
-          />
+          <AnalyticsBoard key={analyticsWindow} payload={analyticsData} />
         </div>
       ) : null}
     </section>

@@ -6,7 +6,7 @@ import { AcademyWalkthrough } from "@/components/demo/academy-walkthrough";
 import styles from "@/components/demo/walkthrough.module.css";
 
 export const metadata = {
-  title: "Project walkthrough",
+  title: "System architecture",
   robots: { index: false, follow: false },
 };
 
@@ -22,7 +22,7 @@ export default function DemoPage() {
         <article className="academy-card"><LockKeyhole size={26} /><h3 className="academy-heading">Payment is evidence</h3><p>Booking confirmation belongs to the server after provider verification. Ownership, amount, currency, and retries are checked separately from the checkout interface.</p></article>
         <article className="academy-card"><Database size={26} /><h3 className="academy-heading">Paid membership periods</h3><p>Monthly membership unlocks one individual hour each day and a court-hire discount. Attendance is a daily record, rather than a wallet of invented credits.</p></article>
       </section>
-      <p className={styles.tech}>Built with Next.js 16, React 19, TypeScript, Supabase/PostgreSQL 17 (RLS + GiST exclusion constraints + pg_cron), Razorpay gateway adapter, and a deterministic operations analytics &amp; insights engine. The walkthrough above runs entirely on local sample state; it is isolated from live production data.</p>
+      <p className={styles.tech}>Built with Next.js 16, React 19, TypeScript, Supabase/PostgreSQL 17 (RLS + GiST exclusion constraints + pg_cron), Razorpay gateway adapter, and a deterministic operations analytics &amp; insights engine.</p>
     </main><SiteFooter /></>
   );
 }

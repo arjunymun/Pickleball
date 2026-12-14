@@ -1082,6 +1082,33 @@
   gap: 4px;
 }
 
+.checkoutFields {
+  display: grid;
+  gap: 10px;
+}
+
+.upiChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.upiChips span {
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid #cddae9;
+  background: #f6f9fe;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1c3f68;
+}
+
+.cardRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
 @media (max-width: 560px) {
   .demoActions {
     grid-template-columns: 1fr;

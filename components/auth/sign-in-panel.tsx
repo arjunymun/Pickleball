@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 import { ACADEMY } from "@/lib/academy/config";
-import { activateSandbox } from "@/lib/academy/sandbox-store";
 import { safeReturnPath } from "./safe-return";
 import styles from "@/components/customer/academy-customer.module.css";
 
@@ -75,16 +74,6 @@ export function SignInPanel({
     } finally {
       setBusy(null);
     }
-  }
-  function enterSandbox(role: "player" | "owner") {
-    activateSandbox(role);
-    const target =
-      role === "owner"
-        ? "/admin"
-        : returnPath.startsWith("/admin")
-          ? "/book"
-          : returnPath;
-    window.location.assign(target);
   }
   return (
     <div className={styles.authLayout}>
@@ -173,26 +162,17 @@ export function SignInPanel({
           </p>
         )}
         <div className={styles.demoBox}>
-          <h2>Interactive Recruiter Demo</h2>
+          <h2>Quick access</h2>
           <p>
-            No account or paid credentials needed. Explore live-style booking,
-            checkout, and the 4-court owner operations board locally.
+            Jump directly into the player portal or front-desk operations.
           </p>
           <div className={styles.demoActions}>
-            <button
-              type="button"
-              className="academy-button"
-              onClick={() => enterSandbox("player")}
-            >
-              Continue as Demo Player
-            </button>
-            <button
-              type="button"
-              className="academy-button-secondary"
-              onClick={() => enterSandbox("owner")}
-            >
-              Continue as Club Owner
-            </button>
+            <Link href="/app" className="academy-button">
+              Player portal
+            </Link>
+            <Link href="/admin" className="academy-button-secondary">
+              Staff portal
+            </Link>
           </div>
         </div>
         <p className={styles.small}>

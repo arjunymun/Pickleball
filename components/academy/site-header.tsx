@@ -11,7 +11,7 @@ const links = [
   { href: "/membership", label: "Membership" },
   { href: "/#visit", label: "Visit us" },
   { href: "/app", label: "My bookings" },
-  { href: "/demo", label: "Live demo" },
+  { href: "/admin", label: "Staff portal" },
 ];
 
 export function SiteHeader() {

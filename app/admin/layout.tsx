@@ -1,8 +1,7 @@
 import Link from "next/link";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getAcademySession } from "@/lib/academy/server";
-import { parseSandboxRole, SANDBOX_COOKIE_NAME } from "@/lib/academy/sandbox-cookie";
+import { AdminWorkspaceProvider } from "@/components/admin/admin-workspace-context";
 import styles from "@/components/admin/operations.module.css";
 import { StaffNavigation } from "@/components/admin/staff-navigation";
 import { AcademyBrand } from "@/components/academy/brand";
@@ -10,9 +9,6 @@ import { AcademyBrand } from "@/components/academy/brand";
 export default async function AdminLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const sandboxRole = parseSandboxRole(
-    (await cookies()).get(SANDBOX_COOKIE_NAME)?.value,
-  );
   let session;
   let sessionError = false;
   try {
@@ -28,60 +24,61 @@ export default async function AdminLayout({
 
   if (realStaff && session?.user) {
     return (
-      <div className={styles.shell}>
-        <header className={styles.staffHeader}>
-          <div className={styles.brand}>
-            <AcademyBrand />
-            <span className={styles.frontDesk}>Front desk</span>
-          </div>
-          <div className={styles.staffIdentity}>
-            <span>
-              {session.user.name}
-              <small>{session.user.role}</small>
-            </span>
-            <Link href="/app">Account</Link>
-          </div>
-        </header>
-        <StaffNavigation />
-        <main id="main-content" className={styles.main}>
-          {session.paymentMode !== "live" && (
-            <p className={styles.environment}>
-              {session.paymentMode === "test"
-                ? "Payment test mode — gateway charges use test transactions."
-                : "Online payments are not configured. Manual reservations remain clearly labelled."}
-            </p>
-          )}
-          {children}
-        </main>
-      </div>
+      <AdminWorkspaceProvider mode="live">
+        <div className={styles.shell}>
+          <header className={styles.staffHeader}>
+            <div className={styles.brand}>
+              <AcademyBrand />
+              <span className={styles.frontDesk}>Front desk</span>
+            </div>
+            <div className={styles.staffIdentity}>
+              <span>
+                {session.user.name}
+                <small>{session.user.role}</small>
+              </span>
+              <Link href="/app">Account</Link>
+            </div>
+          </header>
+          <StaffNavigation />
+          <main id="main-content" className={styles.main}>
+            {session.paymentMode !== "live" && (
+              <p className={styles.environment}>
+                {session.paymentMode === "test"
+                  ? "Payment test mode — gateway charges use test transactions."
+                  : "Online payments are not configured. Manual reservations remain clearly labelled."}
+              </p>
+            )}
+            {children}
+          </main>
+        </div>
+      </AdminWorkspaceProvider>
     );
   }
 
-  if (sandboxRole === "owner") {
+  // When live payment collection is not active, open the local club operations workspace
+  if (session?.paymentMode !== "live") {
     return (
-      <div className={styles.shell}>
-        <header className={styles.staffHeader}>
-          <div className={styles.brand}>
-            <AcademyBrand />
-            <span className={styles.frontDesk}>Front desk</span>
-          </div>
-          <div className={styles.staffIdentity}>
-            <span>
-              Arjun Yadav
-              <small>owner (demo)</small>
-            </span>
-            <Link href="/app">Account</Link>
-          </div>
-        </header>
-        <StaffNavigation />
-        <main id="main-content" className={styles.main}>
-          <p className={styles.environment}>
-            Interactive Owner Sandbox — running on local sample data. Live
-            production database is isolated.
-          </p>
-          {children}
-        </main>
-      </div>
+      <AdminWorkspaceProvider mode="local">
+        <div className={styles.shell}>
+          <header className={styles.staffHeader}>
+            <div className={styles.brand}>
+              <AcademyBrand />
+              <span className={styles.frontDesk}>Front desk</span>
+            </div>
+            <div className={styles.staffIdentity}>
+              <span>
+                Arjun Yadav
+                <small>owner</small>
+              </span>
+              <Link href="/app">Account</Link>
+            </div>
+          </header>
+          <StaffNavigation />
+          <main id="main-content" className={styles.main}>
+            {children}
+          </main>
+        </div>
+      </AdminWorkspaceProvider>
     );
   }
 

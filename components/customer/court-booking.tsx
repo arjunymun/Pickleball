@@ -16,13 +16,12 @@ import {
 } from "@/lib/academy/client";
 import { ACADEMY, formatMoney } from "@/lib/academy/config";
 import {
-  activateSandbox,
   createSandboxHold,
   getSandboxAvailability,
   getSandboxCourtIdByNumber,
-  useSandboxRole,
   useSandboxVersion,
 } from "@/lib/academy/sandbox-store";
+import { useIsClient } from "@/lib/academy/use-is-client";
 import {
   bookingDates,
   formatCourtDate,
@@ -51,7 +50,7 @@ export function CourtBooking({
   initialNow?: number;
 }) {
   const router = useRouter();
-  const sandboxRole = useSandboxRole();
+  const isClient = useIsClient();
   const sandboxVersion = useSandboxVersion();
   const [now, setNow] = useState(() => initialNow ?? Date.now());
   const [initialSelection] = useState(() =>
@@ -68,10 +67,12 @@ export function CourtBooking({
   const [notice, setNotice] = useState<string | null>(initialSelection.notice);
   const [busy, setBusy] = useState(false);
   const holdAttempt = useRef<{ selection: string; key: string } | null>(null);
+
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 15_000);
     return () => clearInterval(interval);
   }, []);
+
   useEffect(() => {
     if (!dates.includes(date)) {
       const next = resolveBookingSelection(now, null, hour);
@@ -87,6 +88,7 @@ export function CourtBooking({
       );
     }
   }, [date, dates, now, hour, courtId]);
+
   useEffect(() => {
     function restoreSelection() {
       const params = new URLSearchParams(window.location.search);
@@ -103,19 +105,26 @@ export function CourtBooking({
     window.addEventListener("popstate", restoreSelection);
     return () => window.removeEventListener("popstate", restoreSelection);
   }, []);
+
   const inventory = useCustomerData<AvailabilityPayload>(
     `/api/availability?date=${encodeURIComponent(date)}`,
   );
   const session = useCustomerData<AcademySession>("/api/session");
-  const sandboxAvailability =
-    sandboxRole !== null && sandboxVersion >= 0
-      ? getSandboxAvailability(date)
-      : null;
-  const effectiveInventory = sandboxRole !== null ? sandboxAvailability : inventory.data;
-  const effectiveLoading = sandboxRole !== null ? false : inventory.loading;
-  const effectiveError = sandboxRole !== null ? null : inventory.error;
-  const effectivePaymentMode =
-    sandboxRole !== null ? "test" : session.data?.paymentMode;
+
+  const useLocalMode =
+    isClient &&
+    (Boolean(inventory.error) ||
+      (!inventory.loading &&
+        !session.loading &&
+        session.data?.paymentMode !== "live"));
+
+  const localAvailability =
+    useLocalMode && sandboxVersion >= 0 ? getSandboxAvailability(date) : null;
+
+  const effectiveInventory = useLocalMode ? localAvailability : inventory.data;
+  const effectiveLoading = useLocalMode ? false : inventory.loading;
+  const effectiveError = useLocalMode ? null : inventory.error;
+
   const slots =
     effectiveInventory?.slots
       .filter((slot) => hourInIndia(slot.startsAt) === Number(hour))
@@ -159,16 +168,16 @@ export function CourtBooking({
       setNotice(
         "That start time has passed. Refresh availability and choose another time.",
       );
-      if (sandboxRole === null) inventory.refresh();
+      if (!useLocalMode) inventory.refresh();
       return;
     }
-    if (sandboxRole !== null) {
+    if (useLocalMode) {
       setBusy(true);
       setNotice(null);
       try {
         const booking = createSandboxHold(chosen.courtId, chosen.startsAt);
         router.push(
-          `/book/review?booking=${encodeURIComponent(booking.id)}&sandbox=1`,
+          `/book/review?booking=${encodeURIComponent(booking.id)}`,
         );
       } catch (cause) {
         setNotice(
@@ -212,43 +221,6 @@ export function CourtBooking({
           inventory.refresh();
         }
       }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function startInteractiveDemo() {
-    if (!chosen || busy) return;
-    setBusy(true);
-    setNotice(null);
-    try {
-      activateSandbox("player");
-      const availability = getSandboxAvailability(date);
-      const preferredId = getSandboxCourtIdByNumber(chosenCourt?.number ?? 1);
-      const hourSlots = availability.slots.filter(
-        (slot) =>
-          hourInIndia(slot.startsAt) === Number(hour) &&
-          slot.available &&
-          slotStartsInFuture(slot.startsAt, now),
-      );
-      const targetSlot =
-        hourSlots.find((slot) => slot.courtId === preferredId) ?? hourSlots[0];
-      if (!targetSlot) {
-        setNotice(
-          "No open demo courts remain for this hour. Choose another time to try the demo.",
-        );
-        router.refresh();
-        return;
-      }
-      const booking = createSandboxHold(targetSlot.courtId, targetSlot.startsAt);
-      router.push(
-        `/book/review?booking=${encodeURIComponent(booking.id)}&sandbox=1`,
-      );
-      router.refresh();
-    } catch (cause) {
-      setNotice(
-        cause instanceof Error ? cause.message : "Unable to start demo booking.",
-      );
     } finally {
       setBusy(false);
     }
@@ -322,25 +294,13 @@ export function CourtBooking({
         <div className={styles.empty}>
           <h2 className="academy-heading">Availability is unavailable.</h2>
           <p>{effectiveError}</p>
-          <div className={styles.actionRow}>
-            <button
-              type="button"
-              className="academy-button"
-              onClick={() => {
-                activateSandbox("player");
-                router.refresh();
-              }}
-            >
-              Try interactive booking (Demo)
-            </button>
-            <button
-              type="button"
-              className="academy-button-secondary"
-              onClick={inventory.refresh}
-            >
-              Try again
-            </button>
-          </div>
+          <button
+            type="button"
+            className="academy-button-secondary"
+            onClick={inventory.refresh}
+          >
+            Try again
+          </button>
           <p>
             For help, call <a href={ACADEMY.phoneHref}>{ACADEMY.phone}</a>.
           </p>
@@ -348,17 +308,7 @@ export function CourtBooking({
       ) : !effectiveInventory?.courts.length ? (
         <div className={styles.empty}>
           <h2 className="academy-heading">No courts are available to book.</h2>
-          <p>Please try another day or explore the interactive booking demo.</p>
-          <button
-            type="button"
-            className="academy-button"
-            onClick={() => {
-              activateSandbox("player");
-              router.refresh();
-            }}
-          >
-            Try interactive booking (Demo)
-          </button>
+          <p>Please try another day or call the academy.</p>
         </div>
       ) : (
         <div className={styles.bookingLayout}>
@@ -421,7 +371,10 @@ export function CourtBooking({
             </p>
             <button
               className="academy-button-secondary"
-              onClick={inventory.refresh}
+              onClick={() => {
+                setNow(Date.now());
+                if (!useLocalMode) inventory.refresh();
+              }}
               disabled={busy}
             >
               Refresh availability
@@ -457,65 +410,34 @@ export function CourtBooking({
                   <span>Court booking</span>
                   <strong>{formatMoney(displayedPrice)}</strong>
                 </div>
-                {effectivePaymentMode === "unconfigured" ? (
-                  <>
-                    <a
-                      className={`academy-button ${styles.fullButton}`}
-                      href={ACADEMY.phoneHref}
-                    >
-                      Call to reserve
-                    </a>
-                    <button
-                      type="button"
-                      className={`academy-button-secondary ${styles.fullButton}`}
-                      style={{ marginTop: 10 }}
-                      disabled={busy}
-                      onClick={startInteractiveDemo}
-                    >
-                      Try interactive booking (Demo)
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    className={`academy-button ${styles.fullButton}`}
-                    disabled={
-                      busy ||
-                      (sandboxRole === null &&
-                        (session.loading || Boolean(session.error)))
-                    }
-                    onClick={() => void holdCourt()}
-                  >
-                    {busy
-                      ? "Holding your court…"
-                      : sandboxRole !== null
-                        ? "Hold & checkout (Demo)"
-                        : session.loading
-                          ? "Checking account…"
-                          : session.data?.user
-                            ? "Continue"
-                            : "Sign in to continue"}
-                  </button>
-                )}
+                <button
+                  className={`academy-button ${styles.fullButton}`}
+                  disabled={
+                    busy ||
+                    (!useLocalMode &&
+                      (session.loading || Boolean(session.error)))
+                  }
+                  onClick={() => void holdCourt()}
+                >
+                  {busy
+                    ? "Holding your court…"
+                    : useLocalMode
+                      ? "Continue"
+                      : session.loading
+                        ? "Checking account…"
+                        : session.data?.user ||
+                            session.data?.paymentMode !== "live"
+                          ? "Continue"
+                          : "Sign in to continue"}
+                </button>
                 <p className={styles.memberNote}>
                   Active members pay{" "}
                   {formatMoney(ACADEMY.memberCourtPricePaise)} per court-hour.
                 </p>
                 <p className={styles.small}>
-                  {effectivePaymentMode === "unconfigured" ? (
-                    <>
-                      Checking availability does not reserve this court. Online
-                      checkout is unavailable; call the academy to arrange a
-                      reservation, or try the interactive recruiter demo. Tell us
-                      your selected court, date and time. All times are India
-                      Standard Time.
-                    </>
-                  ) : (
-                    <>
-                      Continue creates a ten-minute hold while you complete
-                      payment. The booking is confirmed after payment clears.
-                      All times are India Standard Time.
-                    </>
-                  )}
+                  Continue creates a ten-minute hold while you complete payment.
+                  The booking is confirmed after payment clears. All times are
+                  India Standard Time.
                 </p>
               </>
             ) : selectedSlot?.available === false ? (
@@ -530,7 +452,7 @@ export function CourtBooking({
                 cannot be selected.
               </p>
             )}
-            {sandboxRole === null && session.error && (
+            {!useLocalMode && session.error && (
               <p role="alert" className={styles.error}>
                 {session.error}{" "}
                 <button
