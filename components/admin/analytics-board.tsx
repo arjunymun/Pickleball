@@ -33,9 +33,15 @@ export function AnalyticsBoard({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [targetFillPct, setTargetFillPct] = useState<20 | 35 | 50>(35);
 
+  const showMonthly =
+    payload.dailyTrends.length > 31 && payload.monthlyTrends.length > 1;
   const maxDailyRevenue = Math.max(
     1,
     ...payload.dailyTrends.map((d) => d.netRevenuePaise),
+  );
+  const maxMonthlyRevenue = Math.max(
+    1,
+    ...payload.monthlyTrends.map((m) => m.netRevenuePaise),
   );
   const simulatedHours = Math.round(
     (payload.summary.offPeakOpenCourtHours * targetFillPct) / 100,
@@ -64,7 +70,9 @@ export function AnalyticsBoard({
     <div className={styles.board}>
       <section className={styles.kpiGrid} aria-label="Window performance totals">
         <article className={styles.kpiCard}>
-          <span className={styles.kpiLabel}>Net revenue ({payload.windowDays}d)</span>
+          <span className={styles.kpiLabel}>
+            Net revenue ({payload.windowLabel})
+          </span>
           <strong className={styles.kpiValue}>
             {formatMoney(payload.summary.netRevenuePaise)}
           </strong>
@@ -258,28 +266,54 @@ export function AnalyticsBoard({
         <section className={styles.panel} aria-labelledby="daily-trend-heading">
           <div className={styles.panelHeader}>
             <div>
-              <h2 id="daily-trend-heading">Daily Net Revenue</h2>
-              <p>Settled receipts minus refunds per IST calendar day.</p>
+              <h2 id="daily-trend-heading">
+                {showMonthly
+                  ? "Monthly Net Revenue & Occupancy"
+                  : "Daily Net Revenue"}
+              </h2>
+              <p>
+                {showMonthly
+                  ? `${payload.startDate} through ${payload.endDate} · settled receipts minus refunds.`
+                  : "Settled receipts minus refunds per IST calendar day."}
+              </p>
             </div>
           </div>
           <div className={styles.barList}>
-            {payload.dailyTrends.slice(-10).map((day) => {
-              const pct = Math.max(
-                4,
-                Math.round((day.netRevenuePaise / maxDailyRevenue) * 100),
-              );
-              return (
-                <div key={day.date} className={styles.barRow}>
-                  <span className={styles.barLabel}>{day.label}</span>
-                  <div className={styles.barTrack} aria-hidden="true">
-                    <div className={styles.barFill} style={{ width: `${pct}%` }} />
-                  </div>
-                  <span className={styles.barMeta}>
-                    {formatMoney(day.netRevenuePaise)} ({day.utilizationPct}%)
-                  </span>
-                </div>
-              );
-            })}
+            {showMonthly
+              ? payload.monthlyTrends.map((month) => {
+                  const pct = Math.max(
+                    4,
+                    Math.round((month.netRevenuePaise / maxMonthlyRevenue) * 100),
+                  );
+                  return (
+                    <div key={month.monthKey} className={styles.barRow}>
+                      <span className={styles.barLabel}>{month.label}</span>
+                      <div className={styles.barTrack} aria-hidden="true">
+                        <div className={styles.barFill} style={{ width: `${pct}%` }} />
+                      </div>
+                      <span className={styles.barMeta}>
+                        {formatMoney(month.netRevenuePaise)} ({month.utilizationPct}%)
+                      </span>
+                    </div>
+                  );
+                })
+              : payload.dailyTrends.slice(-10).map((day) => {
+                  const pct = Math.max(
+                    4,
+                    Math.round((day.netRevenuePaise / maxDailyRevenue) * 100),
+                  );
+                  return (
+                    <div key={day.date} className={styles.barRow}>
+                      <span className={styles.barLabel}>{day.label}</span>
+                      <div className={styles.barTrack} aria-hidden="true">
+                        <div className={styles.barFill} style={{ width: `${pct}%` }} />
+                      </div>
+                      <span className={styles.barMeta}>
+                        {formatMoney(day.netRevenuePaise)} ({day.utilizationPct}%)
+                      </span>
+                    </div>
+                  );
+                })}
           </div>
         </section>
 
@@ -344,8 +378,8 @@ export function AnalyticsBoard({
               Top VIP &amp; Frequent Players
             </h2>
             <p>
-              Most active court players in the {payload.windowDays}-day window
-              — starred for priority front-desk recognition.
+              Most active court players across {payload.windowLabel} — starred
+              for priority front-desk recognition.
             </p>
           </div>
         </div>

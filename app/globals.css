@@ -252,10 +252,11 @@ textarea.academy-input {
   align-items: center;
 }
 .academy-footer {
-  margin-top: 70px;
-  padding: 52px 0 27px;
-  background: #12251e;
+  margin-top: 72px;
+  padding: 58px 0 32px;
+  background: #091813;
   color: #f6f7f2;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 .academy-footer__invite {
   display: flex;

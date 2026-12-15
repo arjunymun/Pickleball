@@ -149,6 +149,19 @@ export function CourtBooking({
   const selectedCourtName = effectiveInventory?.courts.find(
     (court) => court.id === courtId,
   )?.name;
+  const quickHours = useMemo(() => {
+    if (!effectiveInventory?.slots.length) return [];
+    const byHour = new Map<number, number>();
+    for (const slot of effectiveInventory.slots) {
+      const slotHour = hourInIndia(slot.startsAt);
+      const isOpen = slot.available && slotStartsInFuture(slot.startsAt, now);
+      byHour.set(slotHour, (byHour.get(slotHour) ?? 0) + (isOpen ? 1 : 0));
+    }
+    return Array.from(byHour.entries())
+      .sort(([a], [b]) => a - b)
+      .filter(([slotHour]) => slotStartsInFuture(slotStart(date, slotHour), now))
+      .map(([slotHour, openCount]) => ({ slotHour, openCount }));
+  }, [effectiveInventory, now, date]);
   const selectionPath = `/book?${new URLSearchParams({ date, time: hour, ...(chosen ? { court: chosen.courtId } : {}) })}`;
   const displayedPrice = chosen?.pricePaise ?? ACADEMY.courtPricePaise;
 
@@ -228,16 +241,30 @@ export function CourtBooking({
 
   return (
     <div className={styles.page}>
-      <p className={styles.breadcrumb}>
-        <Link href="/">Home</Link> / Book a court
-      </p>
-      <h1 className={`academy-heading ${styles.pageHeading}`}>
-        Make time for a game<span className={styles.dot}>.</span>
-      </h1>
-      <p className={styles.intro}>
-        Pick a day, a time and your court. Every reservation is one hour, for up
-        to four players.
-      </p>
+      <section className={styles.bookHero}>
+        <div>
+          <p className={styles.bookBreadcrumb}>
+            <Link href="/">Home</Link> / Book a court
+          </p>
+          <h1 className={`academy-heading ${styles.pageHeading}`}>
+            Make time for a game<span className={styles.dot}>.</span>
+          </h1>
+          <p className={styles.intro}>
+            Pick a day, a time and your court. Every reservation is one hour,
+            for up to four players.
+          </p>
+        </div>
+        <div className={styles.bookHeroRates} aria-label="Club hourly rates">
+          <div>
+            <span>Private court</span>
+            <strong>{formatMoney(ACADEMY.courtPricePaise)} / hr</strong>
+          </div>
+          <div>
+            <span>Active member</span>
+            <strong>{formatMoney(ACADEMY.memberCourtPricePaise)} / hr</strong>
+          </div>
+        </div>
+      </section>
       <div className={styles.bookingFilters}>
         <label className={styles.field}>
           Select date
@@ -286,6 +313,35 @@ export function CourtBooking({
           </div>
         </div>
       </div>
+      {quickHours.length > 1 && (
+        <div
+          className={styles.quickHours}
+          role="group"
+          aria-label="Open court hours for selected date"
+        >
+          {quickHours.map(({ slotHour, openCount }) => {
+            const activeHour = String(slotHour) === hour;
+            return (
+              <button
+                key={slotHour}
+                type="button"
+                className={`${styles.quickHourChip} ${openCount === 0 ? styles.quickHourChipFull : ""}`}
+                aria-pressed={activeHour}
+                disabled={busy}
+                onClick={() => {
+                  const nextHour = String(slotHour);
+                  setHour(nextHour);
+                  setNotice(null);
+                  updateRouteSelection(date, nextHour, courtId);
+                }}
+              >
+                <strong>{formatCourtTime(slotStart(date, slotHour))}</strong>
+                <span>{openCount > 0 ? `${openCount} open` : "Full"}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       {effectiveLoading ? (
         <div className={styles.loading} role="status">
           Checking court availability…

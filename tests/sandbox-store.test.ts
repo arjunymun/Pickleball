@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACADEMY } from "@/lib/academy/config";
+import { CLUB_EPOCH_DATE } from "@/lib/academy/club-timeline-engine";
 import {
   activateSandboxMembership,
   confirmSandboxBookingPayment,
@@ -24,6 +25,10 @@ describe("interactive recruiter sandbox store", () => {
     resetSandbox();
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("seeds 4 courts, 72 daily slots, and dynamic IST-anchored club history", () => {
     const today = indiaDate();
     const availability = getSandboxAvailability(today);
@@ -34,9 +39,9 @@ describe("interactive recruiter sandbox store", () => {
     expect(schedule.bookings.length).toBeGreaterThan(0);
     expect(schedule.blocks.length).toBeGreaterThanOrEqual(1);
 
-    // Ensure diverse non-repetitive daily players and rich 24-player club roster
+    // Ensure diverse non-repetitive daily players and rich 32-player club roster
     const { customers } = getSandboxCustomers();
-    expect(customers.length).toBeGreaterThanOrEqual(24);
+    expect(customers.length).toBeGreaterThanOrEqual(32);
     const activeMembers = customers.filter((c) => c.membership?.status === "active");
     expect(activeMembers.length).toBeGreaterThanOrEqual(7);
 
@@ -44,7 +49,49 @@ describe("interactive recruiter sandbox store", () => {
     expect(new Set(todayNames).size).toBe(todayNames.length);
 
     const counts = getSandboxCustomerBookingCounts();
-    expect(Object.keys(counts).length).toBeGreaterThanOrEqual(10);
+    expect(Object.keys(counts).length).toBeGreaterThanOrEqual(12);
+  });
+
+  it("generates continuous history back to April 2026 and clamps future analytics", () => {
+    const aprilDay = getSandboxSchedule("2026-04-15");
+    expect(aprilDay.bookings.length).toBeGreaterThanOrEqual(4);
+    const aprilNames = aprilDay.bookings.map((b) => b.customerName);
+    expect(new Set(aprilNames).size).toBe(aprilNames.length);
+
+    const today = indiaDate();
+    const allHistory = getSandboxAnalytics("all", today);
+    expect(allHistory.startDate).toBe(CLUB_EPOCH_DATE);
+    expect(allHistory.endDate).toBe(today);
+    expect(allHistory.windowLabel).toBe("Since Apr 2026");
+    expect(allHistory.monthlyTrends.length).toBeGreaterThanOrEqual(2);
+
+    // Asking for analytics past today clamps to today so future dates never leak into history
+    const clampedFuture = getSandboxAnalytics(14, addDays(today, 25));
+    expect(clampedFuture.endDate).toBe(today);
+
+    // Actions mutate deterministic generated bookings seamlessly via delta patches
+    const sampleBooking = getSandboxSchedule(addDays(today, 1)).bookings[0];
+    expect(sampleBooking).toBeTruthy();
+    const updated = sandboxBookingAction(sampleBooking.id, "check_in");
+    expect(updated.status).toBe("checked_in");
+    expect(
+      getSandboxSchedule(addDays(today, 1)).bookings.find(
+        (b) => b.id === sampleBooking.id,
+      )?.status,
+    ).toBe("checked_in");
+  });
+
+  it("unfolds pre-seeded future dates automatically as calendar time advances", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-14T10:00:00+05:30"));
+    resetSandbox();
+    const dayBefore = getSandboxAnalytics("all", indiaDate());
+    expect(dayBefore.endDate).toBe("2026-12-14");
+
+    vi.setSystemTime(new Date("2026-12-15T10:00:00+05:30"));
+    const dayAfter = getSandboxAnalytics("all", indiaDate());
+    expect(dayAfter.endDate).toBe("2026-12-15");
+    expect(dayAfter.dailyTrends.length).toBe(dayBefore.dailyTrends.length + 1);
   });
 
   it("creates a 10-minute hold, prevents double-booking overlap, and confirms payment", () => {

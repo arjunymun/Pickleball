@@ -1,7 +1,14 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getAcademySession } from "@/lib/academy/server";
+import {
+  hasValidOwnerCookie,
+  OWNER_SESSION_COOKIE,
+} from "@/lib/academy/owner-gate";
 import { AdminWorkspaceProvider } from "@/components/admin/admin-workspace-context";
+import { LockPortalButton } from "@/components/admin/lock-portal-button";
+import { OwnerAccessGate } from "@/components/admin/owner-access-gate";
 import styles from "@/components/admin/operations.module.css";
 import { StaffNavigation } from "@/components/admin/staff-navigation";
 import { AcademyBrand } from "@/components/academy/brand";
@@ -63,8 +70,17 @@ export default async function AdminLayout({
     );
   }
 
-  // When live payment collection is not active, open the local club operations workspace
+  // When live payment collection is not active, gate operations behind owner cookie
   if (session?.paymentMode !== "live") {
+    const cookieStore = await cookies();
+    const ownerUnlocked = hasValidOwnerCookie(
+      cookieStore.get(OWNER_SESSION_COOKIE)?.value,
+    );
+
+    if (!ownerUnlocked) {
+      return <OwnerAccessGate />;
+    }
+
     return (
       <AdminWorkspaceProvider mode="local">
         <div className={styles.shell}>
@@ -87,6 +103,7 @@ export default async function AdminLayout({
               <Link href="/app" className={styles.headerLink}>
                 Account
               </Link>
+              <LockPortalButton />
             </div>
           </header>
           <StaffNavigation />

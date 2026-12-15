@@ -87,7 +87,7 @@ export function AcademyOperations() {
       if (workspaceMode === "local") {
         const result = getSandboxSchedule(date);
         const roster = getSandboxCustomers().customers;
-        const counts = getSandboxCustomerBookingCounts();
+        const counts = getSandboxCustomerBookingCounts(30);
         if (version === requestVersion.current) {
           setPayload(result);
           setCustomers(roster);
@@ -149,7 +149,7 @@ export function AcademyOperations() {
       const count = bookingCounts[customer.id]?.count ?? 0;
       const tier: VipTier | undefined = isMember
         ? "vip_member"
-        : count >= 4
+        : count >= 6
           ? "vip_regular"
           : undefined;
       if (tier) {
@@ -324,6 +324,7 @@ export function AcademyOperations() {
               <input
                 className="academy-input"
                 type="date"
+                min="2026-04-01"
                 value={date}
                 onChange={(event) => changeDate(event.target.value)}
               />

@@ -376,7 +376,7 @@
 
 .barRow {
   display: grid;
-  grid-template-columns: 96px 1fr 112px;
+  grid-template-columns: 104px 1fr 122px;
   align-items: center;
   gap: 12px;
   font-size: 13px;
@@ -619,7 +619,7 @@
     flex-direction: column;
   }
   .barRow {
-    grid-template-columns: 78px 1fr 94px;
+    grid-template-columns: 82px 1fr 98px;
     gap: 8px;
   }
   .panel {

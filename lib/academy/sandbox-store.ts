@@ -2,14 +2,21 @@ import { useSyncExternalStore } from "react";
 import {
   computeAcademyAnalytics,
   type AdminAnalyticsPayload,
-  type AnalyticsWindowDays,
+  type AnalyticsWindowOption,
 } from "@/lib/academy/analytics";
+import {
+  CLUB_COURTS,
+  CLUB_EPOCH_DATE,
+  CLUB_PLAYER_ID,
+  createBaseCustomers,
+  daysBetween,
+  generateDeterministicDay,
+} from "@/lib/academy/club-timeline-engine";
 import { ACADEMY } from "@/lib/academy/config";
 import type {
   AcademyAttendance,
   AcademyBlock,
   AcademyBooking,
-  AcademyCourt,
   AcademyCustomer,
   AcademyMembership,
   AcademySlot,
@@ -17,7 +24,6 @@ import type {
   AdminCustomersPayload,
   AdminSchedulePayload,
   AvailabilityPayload,
-  BookingSource,
   CustomerAccountPayload,
   PaymentStatus,
   StaffBookingSource,
@@ -26,42 +32,46 @@ import type {
   AdminReconciliationPayload,
   ReconciliationResult,
 } from "@/lib/academy/reconciliation-types";
-import { addDays, indiaDate, slotStart } from "@/lib/academy/time";
+import {
+  addDays,
+  hourInIndia,
+  indiaDate,
+  isValidDate,
+  slotStart,
+} from "@/lib/academy/time";
 
-const STORAGE_KEY = "doon-academy-club-v4";
-const DEMO_PLAYER_ID = "cust-aarav";
+const STORAGE_KEY = "doon-academy-club-v5";
 
-export interface SandboxState {
-  version: number;
-  anchorDate: string;
-  courts: AcademyCourt[];
-  customers: AcademyCustomer[];
-  bookings: AcademyBooking[];
-  blocks: AcademyBlock[];
-  reconciliation: {
-    attempts: AdminReconciliationPayload["attempts"];
-    refunds: AdminReconciliationPayload["refunds"];
-    cancellations: AdminReconciliationPayload["cancellations"];
-    webhooks: AdminReconciliationPayload["webhooks"];
+interface SandboxMutations {
+  version: 5;
+  addedBookings: AcademyBooking[];
+  bookingPatches: Record<string, Partial<AcademyBooking>>;
+  addedBlocks: AcademyBlock[];
+  removedBlockIds: string[];
+  customerNotes: Record<string, string>;
+  addedAttendance: AcademyAttendance[];
+  hasMembershipOverride: boolean;
+  aaravMembership: AcademyMembership | null;
+  reconciliationClearedAnchor: string | null;
+}
+
+function emptyMutations(): SandboxMutations {
+  return {
+    version: 5,
+    addedBookings: [],
+    bookingPatches: {},
+    addedBlocks: [],
+    removedBlockIds: [],
+    customerNotes: {},
+    addedAttendance: [],
+    hasMembershipOverride: false,
+    aaravMembership: null,
+    reconciliationClearedAnchor: null,
   };
 }
 
-const DEMO_COURTS: AcademyCourt[] = [
-  { id: "court-1", name: "Court 1", number: 1 },
-  { id: "court-2", name: "Court 2", number: 2 },
-  { id: "court-3", name: "Court 3", number: 3 },
-  { id: "court-4", name: "Court 4", number: 4 },
-];
-
-const GROUP_LABELS = [
-  "Rajpur Doubles Crew",
-  "Doon Morning Club",
-  "Mussoorie Road Mixed",
-  "Jakhan Rally Group",
-];
-
 const listeners = new Set<() => void>();
-let memoryState: SandboxState | null = null;
+let memoryMutations: SandboxMutations | null = null;
 let storeRevision = 0;
 
 function emitChange() {
@@ -84,616 +94,52 @@ export function useSandboxVersion(): number {
   );
 }
 
-function createSeedState(today = indiaDate()): SandboxState {
-  const yesterday = addDays(today, -1);
-  const twoDaysAgo = addDays(today, -2);
-  const threeDaysAgo = addDays(today, -3);
-  const sixDaysAgo = addDays(today, -6);
-  const tomorrow = addDays(today, 1);
-
-  const customers: AcademyCustomer[] = [
-    {
-      id: DEMO_PLAYER_ID,
-      name: "Aarav Rawat",
-      email: "aarav.rawat@example.com",
-      phone: "+91 98110 22101",
-      note: "Weekend evening regular on Court 1 & 2.",
-      membership: null,
-      attendance: [],
-    },
-    {
-      id: "cust-vikram",
-      name: "Vikram Thapa",
-      email: "vikram.thapa@example.com",
-      phone: "+91 98110 22106",
-      note: "Early morning singles & floodlight doubles.",
-      membership: {
-        id: "mem-vikram",
-        customerId: "cust-vikram",
-        status: "active",
-        currentPeriodStart: addDays(today, -12),
-        paidThrough: addDays(today, 18),
-        cancelAtPeriodEnd: false,
-        subscriptionId: "sub_DpaVikram01",
-      },
-      attendance: [
-        {
-          id: "att-v-1",
-          customerId: "cust-vikram",
-          date: today,
-          checkedInAt: slotStart(today, 7),
-        },
-        {
-          id: "att-v-2",
-          customerId: "cust-vikram",
-          date: twoDaysAgo,
-          checkedInAt: slotStart(twoDaysAgo, 7),
-        },
-      ],
-    },
-    {
-      id: "cust-priya",
-      name: "Priya Sharma",
-      email: "priya.sharma@example.com",
-      phone: "+91 98102 44110",
-      note: "Brings her own paddles; prefers Court 1 at 7 AM.",
-      membership: {
-        id: "mem-priya",
-        customerId: "cust-priya",
-        status: "active",
-        currentPeriodStart: addDays(today, -9),
-        paidThrough: addDays(today, 21),
-        cancelAtPeriodEnd: false,
-        subscriptionId: "sub_DpaPriya02",
-      },
-      attendance: [
-        {
-          id: "att-p-1",
-          customerId: "cust-priya",
-          date: today,
-          checkedInAt: slotStart(today, 8),
-        },
-        {
-          id: "att-p-2",
-          customerId: "cust-priya",
-          date: yesterday,
-          checkedInAt: slotStart(yesterday, 8),
-        },
-      ],
-    },
-    {
-      id: "cust-meera",
-      name: "Meera Negi",
-      email: "meera.negi@example.com",
-      phone: "+91 98110 22102",
-      note: "Active monthly member — hasn't visited in the past 6 days.",
-      membership: {
-        id: "mem-meera",
-        customerId: "cust-meera",
-        status: "active",
-        currentPeriodStart: addDays(today, -20),
-        paidThrough: addDays(today, 10),
-        cancelAtPeriodEnd: false,
-        subscriptionId: "sub_DpaMeera03",
-      },
-      attendance: [
-        {
-          id: "att-m-1",
-          customerId: "cust-meera",
-          date: sixDaysAgo,
-          checkedInAt: slotStart(sixDaysAgo, 19),
-        },
-      ],
-    },
-    {
-      id: "cust-kabir",
-      name: "Kabir Bisht",
-      email: "kabir.bisht@example.com",
-      phone: "+91 98110 22103",
-      note: "Travelling soon; set renewal to cancel at period end.",
-      membership: {
-        id: "mem-kabir",
-        customerId: "cust-kabir",
-        status: "active",
-        currentPeriodStart: addDays(today, -27),
-        paidThrough: addDays(today, 3),
-        cancelAtPeriodEnd: true,
-        subscriptionId: "sub_DpaKabir04",
-      },
-      attendance: [
-        {
-          id: "att-k-1",
-          customerId: "cust-kabir",
-          date: yesterday,
-          checkedInAt: slotStart(yesterday, 18),
-        },
-      ],
-    },
-    {
-      id: "cust-harpreet",
-      name: "Harpreet Singh",
-      email: "harpreet.singh@example.com",
-      phone: "+91 98188 55209",
-      note: "Plays evening sessions with corporate doubles crew.",
-      membership: {
-        id: "mem-harpreet",
-        customerId: "cust-harpreet",
-        status: "active",
-        currentPeriodStart: addDays(today, -15),
-        paidThrough: addDays(today, 15),
-        cancelAtPeriodEnd: false,
-        subscriptionId: "sub_DpaHarpreet05",
-      },
-      attendance: [
-        {
-          id: "att-h-1",
-          customerId: "cust-harpreet",
-          date: yesterday,
-          checkedInAt: slotStart(yesterday, 19),
-        },
-      ],
-    },
-    {
-      id: "cust-devika",
-      name: "Devika Kulkarni",
-      email: "devika.kulkarni@example.com",
-      phone: "+91 98201 77412",
-      note: "Morning drill partner with Priya; pays via UPI.",
-      membership: {
-        id: "mem-devika",
-        customerId: "cust-devika",
-        status: "active",
-        currentPeriodStart: addDays(today, -7),
-        paidThrough: addDays(today, 23),
-        cancelAtPeriodEnd: false,
-        subscriptionId: "sub_DpaDevika06",
-      },
-      attendance: [
-        {
-          id: "att-d-1",
-          customerId: "cust-devika",
-          date: twoDaysAgo,
-          checkedInAt: slotStart(twoDaysAgo, 7),
-        },
-      ],
-    },
-    {
-      id: "cust-siddharth",
-      name: "Siddharth Malhotra",
-      email: "siddharth.m@example.com",
-      phone: "+91 98104 33815",
-      note: "Coach-led individual play + evening courts.",
-      membership: {
-        id: "mem-siddharth",
-        customerId: "cust-siddharth",
-        status: "active",
-        currentPeriodStart: addDays(today, -11),
-        paidThrough: addDays(today, 19),
-        cancelAtPeriodEnd: false,
-        subscriptionId: "sub_DpaSid07",
-      },
-      attendance: [
-        {
-          id: "att-s-1",
-          customerId: "cust-siddharth",
-          date: today,
-          checkedInAt: slotStart(today, 18),
-        },
-      ],
-    },
-    {
-      id: "cust-rohan",
-      name: "Rohan Joshi",
-      email: "rohan.joshi@example.com",
-      phone: "+91 98110 22104",
-      note: "Books 3–4 times a week with his doubles crew — strong membership candidate.",
-      membership: null,
-      attendance: [],
-    },
-    {
-      id: "cust-ananya",
-      name: "Ananya Chauhan",
-      email: "ananya.chauhan@example.com",
-      phone: "+91 98110 22105",
-      note: "Frequent Playo & direct player — good candidate for monthly plan.",
-      membership: null,
-      attendance: [],
-    },
-    {
-      id: "cust-zoya",
-      name: "Zoya Khan",
-      email: "zoya.khan@example.com",
-      phone: "+91 98111 60921",
-      note: "Plays late-evening matches 3x/week.",
-      membership: null,
-      attendance: [],
-    },
-    {
-      id: "cust-neha",
-      name: "Neha Verma",
-      email: "neha.verma@example.com",
-      phone: "+91 98114 31208",
-      note: "Prefers Court 2 away from the street light.",
-      membership: null,
-      attendance: [],
-    },
-    {
-      id: "cust-ishaan",
-      name: "Ishaan Nair",
-      email: "ishaan.nair@example.com",
-      phone: "+91 98450 88219",
-      note: null,
-      membership: null,
-      attendance: [],
-    },
-    {
-      id: "cust-tanvi",
-      name: "Tanvi Deshmukh",
-      email: "tanvi.deshmukh@example.com",
-      phone: "+91 98221 19034",
-      note: "Needs paddle rental on walk-ins.",
-      membership: null,
-      attendance: [],
-    },
-    {
-      id: "cust-nikhil",
-      name: "Nikhil Bansal",
-      email: "nikhil.bansal@example.com",
-      phone: "+91 98119 47260",
-      note: null,
-      membership: null,
-      attendance: [],
-    },
-    {
-      id: "cust-riya",
-      name: "Riya Sengupta",
-      email: "riya.sengupta@example.com",
-      phone: "+91 98301 51904",
-      note: null,
-      membership: null,
-      attendance: [],
-    },
-    {
-      id: "cust-aditya",
-      name: "Aditya Pant",
-      email: "aditya.pant@example.com",
-      phone: "+91 98370 42117",
-      note: "Local tournament seed.",
-      membership: null,
-      attendance: [],
-    },
-    {
-      id: "cust-simran",
-      name: "Simran Kaur",
-      email: "simran.kaur@example.com",
-      phone: "+91 98150 66302",
-      note: null,
-      membership: null,
-      attendance: [],
-    },
-    {
-      id: "cust-karan",
-      name: "Karan Mehra",
-      email: "karan.mehra@example.com",
-      phone: "+91 98112 73840",
-      note: null,
-      membership: null,
-      attendance: [],
-    },
-    {
-      id: "cust-diya",
-      name: "Diya Chatterjee",
-      email: "diya.chatterjee@example.com",
-      phone: "+91 98310 89415",
-      note: null,
-      membership: null,
-      attendance: [],
-    },
-    {
-      id: "cust-pranav",
-      name: "Pranav Iyer",
-      email: "pranav.iyer@example.com",
-      phone: "+91 98400 12987",
-      note: null,
-      membership: null,
-      attendance: [],
-    },
-    {
-      id: "cust-aisha",
-      name: "Aisha Siddiqui",
-      email: "aisha.siddiqui@example.com",
-      phone: "+91 98117 95403",
-      note: null,
-      membership: null,
-      attendance: [],
-    },
-    {
-      id: "cust-varun",
-      name: "Varun Kapoor",
-      email: "varun.kapoor@example.com",
-      phone: "+91 98109 64231",
-      note: null,
-      membership: null,
-      attendance: [],
-    },
-    {
-      id: "cust-shreya",
-      name: "Shreya Rawat",
-      email: "shreya.rawat@example.com",
-      phone: "+91 98371 20598",
-      note: null,
-      membership: null,
-      attendance: [],
-    },
-  ];
-
-  // 16 distinct time/court slots per day across varied hours & sources
-  const slotBlueprints: Array<{
-    hour: number;
-    courtIndex: number;
-    source: BookingSource;
-    groupSlot?: boolean;
-  }> = [
-    { hour: 6, courtIndex: 0, source: "online" },
-    { hour: 7, courtIndex: 0, source: "online" },
-    { hour: 7, courtIndex: 1, source: "playo" },
-    { hour: 8, courtIndex: 1, source: "online" },
-    { hour: 8, courtIndex: 2, source: "walk_in", groupSlot: true },
-    { hour: 9, courtIndex: 2, source: "phone" },
-    { hour: 11, courtIndex: 0, source: "hudle" },
-    { hour: 16, courtIndex: 1, source: "online" },
-    { hour: 17, courtIndex: 0, source: "online" },
-    { hour: 17, courtIndex: 2, source: "walk_in" },
-    { hour: 18, courtIndex: 0, source: "online" },
-    { hour: 18, courtIndex: 1, source: "playo" },
-    { hour: 18, courtIndex: 2, source: "district", groupSlot: true },
-    { hour: 19, courtIndex: 0, source: "online" },
-    { hour: 19, courtIndex: 1, source: "online" },
-    { hour: 20, courtIndex: 0, source: "online" },
-    { hour: 20, courtIndex: 1, source: "hudle" },
-    { hour: 21, courtIndex: 2, source: "phone" },
-  ];
-
-  // Pool of distinct non-Aarav players ordered so consecutive slots never repeat a name
-  const playerPool = customers.slice(1); // 23 distinct players
-
-  const bookings: AcademyBooking[] = [];
-  const blocks: AcademyBlock[] = [
-    {
-      id: "blk-today-c4",
-      courtId: DEMO_COURTS[3].id,
-      startsAt: slotStart(today, 14),
-      endsAt: slotStart(today, 15),
-      reason: "Net tension check & surface sweep",
-    },
-    {
-      id: "blk-prev-c4",
-      courtId: DEMO_COURTS[3].id,
-      startsAt: slotStart(threeDaysAgo, 13),
-      endsAt: slotStart(threeDaysAgo, 15),
-      reason: "Acrylic line touch-up",
-    },
-  ];
-
-  // Past 13 days + today
-  for (let offset = 13; offset >= 0; offset -= 1) {
-    const date = addDays(today, -offset);
-    const weekday = new Date(`${date}T12:00:00+05:30`).getDay();
-    const isWeekend = weekday === 0 || weekday === 6;
-
-    // Track used customer indices per day so no name repeats on the same day
-    const usedToday = new Set<string>();
-
-    slotBlueprints.forEach((slot, idx) => {
-      // Keep today's Court 3 & 4 evening slots open so visitors always have open courts to book
-      if (offset === 0 && slot.courtIndex >= 2 && slot.hour >= 18) return;
-      if (!isWeekend && (idx + offset) % 5 === 0 && slot.hour < 17) return;
-
-      const court = DEMO_COURTS[slot.courtIndex];
-      const useGroupName =
-        Boolean(slot.groupSlot) && (offset + idx) % 2 === 0;
-      const poolIndex = (idx * 3 + offset * 5) % playerPool.length;
-      let customer = playerPool[poolIndex];
-
-      // Guarantee no duplicate customer on the same day
-      for (let step = 0; step < playerPool.length; step += 1) {
-        const candidate = playerPool[(poolIndex + step) % playerPool.length];
-        if (!usedToday.has(candidate.id)) {
-          customer = candidate;
-          usedToday.add(candidate.id);
-          break;
-        }
-      }
-
-      const memberRate = customer.membership?.status === "active";
-      const amountPaise = memberRate
-        ? ACADEMY.memberCourtPricePaise
-        : ACADEMY.courtPricePaise;
-      const isNoShow = offset === 1 && idx === 5;
-      const isCancelled = offset === 2 && idx === 4;
-      const isCheckedInToday =
-        offset === 0 && (slot.hour === 17 || slot.hour === 18);
-      const status: AcademyBooking["status"] = isCancelled
-        ? "cancelled"
-        : isNoShow
-          ? "no_show"
-          : isCheckedInToday
-            ? "checked_in"
-            : offset === 0 && slot.hour >= 19
-              ? "confirmed"
-              : "completed";
-      const refundedPaise = isCancelled ? amountPaise : 0;
-
-      const displayName = useGroupName
-        ? GROUP_LABELS[(offset + idx) % GROUP_LABELS.length]
-        : customer.name;
-
-      bookings.push({
-        id: `DPA-${date.replaceAll("-", "")}-${String(idx + 1).padStart(2, "0")}`,
-        courtId: court.id,
-        courtName: court.name,
-        customerId: useGroupName ? null : customer.id,
-        customerName: displayName,
-        startsAt: slotStart(date, slot.hour),
-        endsAt: slotStart(date, slot.hour + 1),
-        status,
-        paymentStatus: isCancelled
-          ? "refunded"
-          : slot.source === "online"
-            ? "paid"
-            : slot.source === "walk_in"
-              ? "cash"
-              : "external",
-        amountPaise,
-        refundedPaise,
-        holdExpiresAt: null,
-        source: slot.source,
-        reference:
-          slot.source === "playo" ||
-          slot.source === "hudle" ||
-          slot.source === "district"
-            ? `${slot.source.toUpperCase()}-${1040 + idx + offset}`
-            : null,
-        reason: isCancelled
-          ? "Player called ahead to cancel due to rain."
-          : null,
-        createdAt: slotStart(date, Math.max(6, slot.hour - 2)),
-      });
-    });
-  }
-
-  // Ensure tomorrow also looks realistic on the schedule board while leaving Courts 3 & 4 open
-  const tomorrowSlots: Array<{
-    hour: number;
-    courtIndex: number;
-    customerId: string;
-    source: BookingSource;
-  }> = [
-    { hour: 7, courtIndex: 0, customerId: "cust-vikram", source: "online" },
-    { hour: 8, courtIndex: 1, customerId: "cust-priya", source: "online" },
-    { hour: 18, courtIndex: 0, customerId: "cust-harpreet", source: "online" },
-    { hour: 19, courtIndex: 1, customerId: DEMO_PLAYER_ID, source: "online" },
-    { hour: 20, courtIndex: 0, customerId: "cust-rohan", source: "playo" },
-  ];
-  tomorrowSlots.forEach((slot, idx) => {
-    const customer = customers.find((c) => c.id === slot.customerId)!;
-    const isMember = customer.membership?.status === "active";
-    bookings.push({
-      id: `DPA-${tomorrow.replaceAll("-", "")}-T${idx + 1}`,
-      courtId: DEMO_COURTS[slot.courtIndex].id,
-      courtName: DEMO_COURTS[slot.courtIndex].name,
-      customerId: customer.id,
-      customerName: customer.name,
-      startsAt: slotStart(tomorrow, slot.hour),
-      endsAt: slotStart(tomorrow, slot.hour + 1),
-      status: "confirmed",
-      paymentStatus: slot.source === "online" ? "paid" : "external",
-      amountPaise: isMember
-        ? ACADEMY.memberCourtPricePaise
-        : ACADEMY.courtPricePaise,
-      refundedPaise: 0,
-      holdExpiresAt: null,
-      source: slot.source,
-      reference:
-        slot.source === "playo" ? `PLAYO-${2080 + idx}` : `pay_DpaTmrw${idx}`,
-      reason: null,
-      createdAt: slotStart(today, 9 + idx),
-    });
-  });
-
-  // Give Aarav one completed past booking 3 days ago as well
-  bookings.push({
-    id: "DPA-PAST-901",
-    courtId: DEMO_COURTS[2].id,
-    courtName: DEMO_COURTS[2].name,
-    customerId: DEMO_PLAYER_ID,
-    customerName: "Aarav Rawat",
-    startsAt: slotStart(threeDaysAgo, 21),
-    endsAt: slotStart(threeDaysAgo, 22),
-    status: "completed",
-    paymentStatus: "paid",
-    amountPaise: ACADEMY.courtPricePaise,
-    refundedPaise: 0,
-    holdExpiresAt: null,
-    source: "online",
-    reference: "pay_DpaPast901",
-    reason: null,
-    createdAt: slotStart(threeDaysAgo, 11),
-  });
-
-  return {
-    version: 4,
-    anchorDate: today,
-    courts: DEMO_COURTS,
-    customers,
-    bookings,
-    blocks,
-    reconciliation: {
-      attempts: [
-        {
-          id: "att_DpaOrder01",
-          kind: "court",
-          bookingId: `DPA-${tomorrow.replaceAll("-", "")}-T4`,
-          customerName: "Aarav Rawat",
-          amountPaise: ACADEMY.courtPricePaise,
-          providerId: "order_Dpa7721",
-          status: "reconcile",
-          createdAt: slotStart(today, 12),
-          lastCheckedAt: null,
-        },
-      ],
-      refunds: [
-        {
-          id: "ref_Dpa01",
-          bookingId: `DPA-${twoDaysAgo.replaceAll("-", "")}-05`,
-          customerName: "Ananya Chauhan",
-          paymentId: "pay_Dpa6610",
-          providerRefundId: null,
-          amountPaise: ACADEMY.courtPricePaise,
-          status: "pending",
-          reason: "Rain cancellation approved by front desk",
-          createdAt: slotStart(twoDaysAgo, 17),
-          lastCheckedAt: null,
-        },
-      ],
-      cancellations: [],
-      webhooks: { failed: 0, processing: 1 },
-    },
-  };
-}
-
-function readState(): SandboxState {
-  const today = indiaDate();
+function readMutations(): SandboxMutations {
   if (typeof window === "undefined") {
-    if (!memoryState || memoryState.anchorDate !== today) {
-      memoryState = createSeedState(today);
-    }
-    return memoryState;
+    memoryMutations ??= emptyMutations();
+    return memoryMutations;
   }
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as SandboxState;
-      if (parsed && parsed.version === 4 && parsed.anchorDate === today) {
-        memoryState = parsed;
-        return parsed;
+      const parsed = JSON.parse(raw) as Partial<SandboxMutations>;
+      if (parsed && parsed.version === 5) {
+        const normalized: SandboxMutations = {
+          version: 5,
+          addedBookings: Array.isArray(parsed.addedBookings) ? parsed.addedBookings : [],
+          bookingPatches:
+            parsed.bookingPatches && typeof parsed.bookingPatches === "object"
+              ? parsed.bookingPatches
+              : {},
+          addedBlocks: Array.isArray(parsed.addedBlocks) ? parsed.addedBlocks : [],
+          removedBlockIds: Array.isArray(parsed.removedBlockIds)
+            ? parsed.removedBlockIds
+            : [],
+          customerNotes:
+            parsed.customerNotes && typeof parsed.customerNotes === "object"
+              ? parsed.customerNotes
+              : {},
+          addedAttendance: Array.isArray(parsed.addedAttendance)
+            ? parsed.addedAttendance
+            : [],
+          hasMembershipOverride: Boolean(parsed.hasMembershipOverride),
+          aaravMembership: parsed.aaravMembership ?? null,
+          reconciliationClearedAnchor: parsed.reconciliationClearedAnchor ?? null,
+        };
+        memoryMutations = normalized;
+        return normalized;
       }
     }
   } catch {
-    // Ignore corrupt localStorage and reseed cleanly
+    // Ignore corrupt localStorage and start clean
   }
-  const fresh = createSeedState(today);
-  memoryState = fresh;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
-  } catch {
-    // Ignore storage quota errors
-  }
+  const fresh = emptyMutations();
+  memoryMutations = fresh;
   return fresh;
 }
 
-function saveState(next: SandboxState) {
-  memoryState = next;
+function saveMutations(next: SandboxMutations) {
+  memoryMutations = next;
   if (typeof window !== "undefined") {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
@@ -705,28 +151,28 @@ function saveState(next: SandboxState) {
 }
 
 export function resetSandbox() {
-  const fresh = createSeedState(indiaDate());
-  saveState(fresh);
+  saveMutations(emptyMutations());
 }
 
-function expireStaleHolds(state: SandboxState, nowMs = Date.now()): SandboxState {
-  let changed = false;
-  const bookings = state.bookings.map((booking) => {
-    if (
-      booking.status === "held" &&
-      booking.holdExpiresAt &&
-      Date.parse(booking.holdExpiresAt) <= nowMs
-    ) {
-      changed = true;
-      return {
-        ...booking,
-        status: "expired" as const,
-        paymentStatus: "failed" as const,
-      };
-    }
-    return booking;
-  });
-  return changed ? { ...state, bookings } : state;
+function applyBookingPatchAndExpiry(
+  booking: AcademyBooking,
+  patches: Record<string, Partial<AcademyBooking>>,
+  nowMs: number,
+): AcademyBooking {
+  const patch = patches[booking.id];
+  const merged = patch ? { ...booking, ...patch } : booking;
+  if (
+    merged.status === "held" &&
+    merged.holdExpiresAt &&
+    Date.parse(merged.holdExpiresAt) <= nowMs
+  ) {
+    return {
+      ...merged,
+      status: "expired",
+      paymentStatus: "failed",
+    };
+  }
+  return merged;
 }
 
 function isBlockingStatus(status: AcademyBooking["status"]): boolean {
@@ -757,199 +203,78 @@ function isMemberActiveForDate(
   return membership.paidThrough.slice(0, 10) >= date;
 }
 
-export function getSandboxCourtIdByNumber(courtNumber: number): string {
-  const found = DEMO_COURTS.find((c) => c.number === courtNumber);
-  return found ? found.id : DEMO_COURTS[0].id;
-}
-
-export function getSandboxAvailability(date: string): AvailabilityPayload {
-  const state = expireStaleHolds(readState());
-  const aarav = state.customers.find((c) => c.id === DEMO_PLAYER_ID);
-  const memberRate = isMemberActiveForDate(aarav?.membership ?? null, date);
-  const pricePaise = memberRate
-    ? ACADEMY.memberCourtPricePaise
-    : ACADEMY.courtPricePaise;
-
-  const slots: AcademySlot[] = [];
-  for (let hour = ACADEMY.openingHour; hour < ACADEMY.closingHour; hour += 1) {
-    const startsAt = slotStart(date, hour);
-    const endsAt = new Date(Date.parse(startsAt) + 3_600_000).toISOString();
-    for (const court of state.courts) {
-      const hasBooking = state.bookings.some(
-        (b) =>
-          b.courtId === court.id &&
-          isBlockingStatus(b.status) &&
-          overlaps(startsAt, endsAt, b.startsAt, b.endsAt),
-      );
-      const hasBlock = state.blocks.some(
-        (blk) =>
-          blk.courtId === court.id &&
-          overlaps(startsAt, endsAt, blk.startsAt, blk.endsAt),
-      );
-      slots.push({
-        id: `${court.id}:${date}:${hour}`,
-        courtId: court.id,
-        startsAt,
-        endsAt,
-        available: !hasBooking && !hasBlock,
-        pricePaise,
-      });
-    }
-  }
-
-  return {
-    date,
-    timezone: ACADEMY.timezone,
-    courts: state.courts,
-    slots,
-    generatedAt: new Date().toISOString(),
-  };
-}
-
-export function createSandboxHold(
-  courtId: string,
-  startsAt: string,
-): AcademyBooking {
-  const state = expireStaleHolds(readState());
-  const court = state.courts.find((c) => c.id === courtId);
-  if (!court) throw new Error("Selected court was not found.");
-
-  const endsAt = new Date(Date.parse(startsAt) + 3_600_000).toISOString();
-  const conflict =
-    state.bookings.some(
-      (b) =>
-        b.courtId === courtId &&
-        isBlockingStatus(b.status) &&
-        overlaps(startsAt, endsAt, b.startsAt, b.endsAt),
-    ) ||
-    state.blocks.some(
-      (blk) =>
-        blk.courtId === courtId &&
-        overlaps(startsAt, endsAt, blk.startsAt, blk.endsAt),
+function resolveCustomers(
+  today: string,
+  mutations: SandboxMutations,
+): AcademyCustomer[] {
+  const base = createBaseCustomers(today);
+  return base.map((customer) => {
+    const customNote = mutations.customerNotes[customer.id];
+    const extraVisits = mutations.addedAttendance.filter(
+      (entry) => entry.customerId === customer.id && entry.date <= today,
     );
-  if (conflict) {
-    throw new Error("That court slot is no longer available.");
-  }
+    const seenDates = new Set(customer.attendance.map((a) => a.date));
+    const mergedAttendance = [...customer.attendance];
+    for (const visit of extraVisits) {
+      if (!seenDates.has(visit.date)) {
+        seenDates.add(visit.date);
+        mergedAttendance.push(visit);
+      }
+    }
+    mergedAttendance.sort((a, b) => a.date.localeCompare(b.date));
 
-  const aarav = state.customers.find((c) => c.id === DEMO_PLAYER_ID)!;
-  const bookingDate = indiaDate(startsAt);
-  const pricePaise = isMemberActiveForDate(aarav.membership, bookingDate)
-    ? ACADEMY.memberCourtPricePaise
-    : ACADEMY.courtPricePaise;
-  const now = Date.now();
-  const booking: AcademyBooking = {
-    id: `DPA-${now.toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
-    courtId: court.id,
-    courtName: court.name,
-    customerId: aarav.id,
-    customerName: aarav.name,
-    startsAt,
-    endsAt,
-    status: "held",
-    paymentStatus: "pending",
-    amountPaise: pricePaise,
-    refundedPaise: 0,
-    holdExpiresAt: new Date(now + ACADEMY.holdMinutes * 60_000).toISOString(),
-    source: "online",
-    reference: null,
-    reason: null,
-    createdAt: new Date(now).toISOString(),
-  };
+    const membership =
+      customer.id === CLUB_PLAYER_ID && mutations.hasMembershipOverride
+        ? mutations.aaravMembership
+        : customer.membership;
 
-  saveState({ ...state, bookings: [booking, ...state.bookings] });
-  return booking;
-}
-
-export function confirmSandboxBookingPayment(
-  bookingId: string,
-  method: "upi" | "card" | "netbanking" = "upi",
-): AcademyBooking {
-  const state = expireStaleHolds(readState());
-  const target = state.bookings.find((b) => b.id === bookingId);
-  if (!target) throw new Error("Reservation was not found.");
-  if (target.status === "expired" || target.status === "cancelled") {
-    throw new Error("This checkout hold has expired. Choose another slot.");
-  }
-  if (target.status === "confirmed") return target;
-
-  const updated: AcademyBooking = {
-    ...target,
-    status: "confirmed",
-    paymentStatus: "paid",
-    holdExpiresAt: null,
-    reference: `pay_Dpa${method}_${Date.now().toString(36)}`,
-  };
-  saveState({
-    ...state,
-    bookings: state.bookings.map((b) => (b.id === bookingId ? updated : b)),
+    return {
+      ...customer,
+      note: customNote !== undefined ? customNote : customer.note,
+      membership,
+      attendance: mergedAttendance,
+    };
   });
-  return updated;
 }
 
-export function getSandboxAccount(): CustomerAccountPayload {
-  const state = expireStaleHolds(readState());
-  const aarav = state.customers.find((c) => c.id === DEMO_PLAYER_ID)!;
-  const user: AcademyUser = {
-    id: aarav.id,
-    email: aarav.email,
-    name: aarav.name,
-    role: "customer",
-  };
-  return {
-    user,
-    bookings: state.bookings.filter((b) => b.customerId === aarav.id),
-    membership: aarav.membership,
-    attendance: aarav.attendance,
-    paymentMode: "live",
-  };
-}
-
-export function activateSandboxMembership(): AcademyMembership {
-  const state = readState();
-  const today = indiaDate();
-  const membership: AcademyMembership = {
-    id: `mem_Dpa${Date.now().toString(36)}`,
-    customerId: DEMO_PLAYER_ID,
-    status: "active",
-    currentPeriodStart: today,
-    paidThrough: addDays(today, 30),
-    cancelAtPeriodEnd: false,
-    subscriptionId: `sub_Dpa${Date.now().toString(36)}`,
-  };
-  saveState({
-    ...state,
-    customers: state.customers.map((c) =>
-      c.id === DEMO_PLAYER_ID ? { ...c, membership } : c,
-    ),
-  });
-  return membership;
-}
-
-export function cancelSandboxMembershipRenewal(): AcademyMembership {
-  const state = readState();
-  const aarav = state.customers.find((c) => c.id === DEMO_PLAYER_ID);
-  if (!aarav?.membership) throw new Error("No active membership found.");
-  const updated: AcademyMembership = {
-    ...aarav.membership,
-    cancelAtPeriodEnd: true,
-  };
-  saveState({
-    ...state,
-    customers: state.customers.map((c) =>
-      c.id === DEMO_PLAYER_ID ? { ...c, membership: updated } : c,
-    ),
-  });
-  return updated;
-}
-
-function buildScheduleForDate(
-  state: SandboxState,
+function resolveDay(
   date: string,
+  today: string,
+  nowMs: number,
+  mutations: SandboxMutations,
 ): AdminSchedulePayload {
-  const bookings = state.bookings.filter(
+  const nowHourIst = hourInIndia(new Date(nowMs).toISOString());
+  const generated = generateDeterministicDay(date, today, nowHourIst);
+  const removedBlocks = new Set(mutations.removedBlockIds);
+
+  const userAddedForDate = mutations.addedBookings.filter(
     (b) => indiaDate(b.startsAt) === date,
   );
-  const blocks = state.blocks.filter((blk) => indiaDate(blk.startsAt) === date);
+  const byId = new Map<string, AcademyBooking>();
+  for (const booking of generated.bookings) {
+    byId.set(
+      booking.id,
+      applyBookingPatchAndExpiry(booking, mutations.bookingPatches, nowMs),
+    );
+  }
+  for (const booking of userAddedForDate) {
+    byId.set(
+      booking.id,
+      applyBookingPatchAndExpiry(booking, mutations.bookingPatches, nowMs),
+    );
+  }
+  const bookings = Array.from(byId.values()).sort(
+    (a, b) =>
+      a.startsAt.localeCompare(b.startsAt) ||
+      a.courtName.localeCompare(b.courtName),
+  );
+
+  const blocks = [
+    ...generated.blocks.filter((blk) => !removedBlocks.has(blk.id)),
+    ...mutations.addedBlocks.filter(
+      (blk) => !removedBlocks.has(blk.id) && indiaDate(blk.startsAt) === date,
+    ),
+  ];
 
   let collectedPaise = 0;
   let refundedPaise = 0;
@@ -975,7 +300,7 @@ function buildScheduleForDate(
 
   return {
     date,
-    courts: state.courts,
+    courts: CLUB_COURTS,
     bookings,
     blocks,
     metrics: {
@@ -988,44 +313,389 @@ function buildScheduleForDate(
   };
 }
 
+function resolveBookingById(
+  bookingId: string,
+  today: string,
+  nowMs: number,
+  mutations: SandboxMutations,
+): AcademyBooking | null {
+  const fromAdded = mutations.addedBookings.find((b) => b.id === bookingId);
+  if (fromAdded) {
+    return applyBookingPatchAndExpiry(fromAdded, mutations.bookingPatches, nowMs);
+  }
+
+  if (bookingId === "DPA-PAST-901") {
+    const day = resolveDay(addDays(today, -3), today, nowMs, mutations);
+    return day.bookings.find((b) => b.id === bookingId) ?? null;
+  }
+
+  const match = /^DPA-(\d{4})(\d{2})(\d{2})-/.exec(bookingId);
+  if (match) {
+    const parsedDate = `${match[1]}-${match[2]}-${match[3]}`;
+    if (isValidDate(parsedDate)) {
+      const day = resolveDay(parsedDate, today, nowMs, mutations);
+      const found = day.bookings.find((b) => b.id === bookingId);
+      if (found) return found;
+    }
+  }
+
+  for (let offset = -14; offset <= ACADEMY.bookingWindowDays; offset += 1) {
+    const day = resolveDay(addDays(today, offset), today, nowMs, mutations);
+    const found = day.bookings.find((b) => b.id === bookingId);
+    if (found) return found;
+  }
+
+  return null;
+}
+
+export function getSandboxCourtIdByNumber(courtNumber: number): string {
+  const found = CLUB_COURTS.find((c) => c.number === courtNumber);
+  return found ? found.id : CLUB_COURTS[0].id;
+}
+
+export function getSandboxAvailability(date: string): AvailabilityPayload {
+  const nowMs = Date.now();
+  const today = indiaDate(new Date(nowMs));
+  const mutations = readMutations();
+  const schedule = resolveDay(date, today, nowMs, mutations);
+  const customers = resolveCustomers(today, mutations);
+  const aarav = customers.find((c) => c.id === CLUB_PLAYER_ID);
+  const memberRate = isMemberActiveForDate(aarav?.membership ?? null, date);
+  const pricePaise = memberRate
+    ? ACADEMY.memberCourtPricePaise
+    : ACADEMY.courtPricePaise;
+
+  const slots: AcademySlot[] = [];
+  for (let hour = ACADEMY.openingHour; hour < ACADEMY.closingHour; hour += 1) {
+    const startsAt = slotStart(date, hour);
+    const endsAt = new Date(Date.parse(startsAt) + 3_600_000).toISOString();
+    for (const court of CLUB_COURTS) {
+      const hasBooking = schedule.bookings.some(
+        (b) =>
+          b.courtId === court.id &&
+          isBlockingStatus(b.status) &&
+          overlaps(startsAt, endsAt, b.startsAt, b.endsAt),
+      );
+      const hasBlock = schedule.blocks.some(
+        (blk) =>
+          blk.courtId === court.id &&
+          overlaps(startsAt, endsAt, blk.startsAt, blk.endsAt),
+      );
+      slots.push({
+        id: `${court.id}:${date}:${hour}`,
+        courtId: court.id,
+        startsAt,
+        endsAt,
+        available: !hasBooking && !hasBlock,
+        pricePaise,
+      });
+    }
+  }
+
+  return {
+    date,
+    timezone: ACADEMY.timezone,
+    courts: CLUB_COURTS,
+    slots,
+    generatedAt: new Date(nowMs).toISOString(),
+  };
+}
+
+export function createSandboxHold(
+  courtId: string,
+  startsAt: string,
+): AcademyBooking {
+  const nowMs = Date.now();
+  const today = indiaDate(new Date(nowMs));
+  const targetDate = indiaDate(startsAt);
+  const mutations = readMutations();
+  const court = CLUB_COURTS.find((c) => c.id === courtId);
+  if (!court) throw new Error("Selected court was not found.");
+
+  const schedule = resolveDay(targetDate, today, nowMs, mutations);
+  const endsAt = new Date(Date.parse(startsAt) + 3_600_000).toISOString();
+  const conflict =
+    schedule.bookings.some(
+      (b) =>
+        b.courtId === courtId &&
+        isBlockingStatus(b.status) &&
+        overlaps(startsAt, endsAt, b.startsAt, b.endsAt),
+    ) ||
+    schedule.blocks.some(
+      (blk) =>
+        blk.courtId === courtId &&
+        overlaps(startsAt, endsAt, blk.startsAt, blk.endsAt),
+    );
+  if (conflict) {
+    throw new Error("That court slot is no longer available.");
+  }
+
+  const customers = resolveCustomers(today, mutations);
+  const aarav = customers.find((c) => c.id === CLUB_PLAYER_ID)!;
+  const pricePaise = isMemberActiveForDate(aarav.membership, targetDate)
+    ? ACADEMY.memberCourtPricePaise
+    : ACADEMY.courtPricePaise;
+
+  const booking: AcademyBooking = {
+    id: `DPA-${nowMs.toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+    courtId: court.id,
+    courtName: court.name,
+    customerId: aarav.id,
+    customerName: aarav.name,
+    startsAt,
+    endsAt,
+    status: "held",
+    paymentStatus: "pending",
+    amountPaise: pricePaise,
+    refundedPaise: 0,
+    holdExpiresAt: new Date(nowMs + ACADEMY.holdMinutes * 60_000).toISOString(),
+    source: "online",
+    reference: null,
+    reason: null,
+    createdAt: new Date(nowMs).toISOString(),
+  };
+
+  saveMutations({
+    ...mutations,
+    addedBookings: [booking, ...mutations.addedBookings],
+  });
+  return booking;
+}
+
+export function confirmSandboxBookingPayment(
+  bookingId: string,
+  method: "upi" | "card" | "netbanking" = "upi",
+): AcademyBooking {
+  const nowMs = Date.now();
+  const today = indiaDate(new Date(nowMs));
+  const mutations = readMutations();
+  const target = resolveBookingById(bookingId, today, nowMs, mutations);
+  if (!target) throw new Error("Reservation was not found.");
+  if (target.status === "expired" || target.status === "cancelled") {
+    throw new Error("This checkout hold has expired. Choose another slot.");
+  }
+  if (target.status === "confirmed") return target;
+
+  const patch: Partial<AcademyBooking> = {
+    status: "confirmed",
+    paymentStatus: "paid",
+    holdExpiresAt: null,
+    reference: `pay_Dpa${method}_${nowMs.toString(36)}`,
+  };
+  saveMutations({
+    ...mutations,
+    bookingPatches: {
+      ...mutations.bookingPatches,
+      [bookingId]: { ...mutations.bookingPatches[bookingId], ...patch },
+    },
+  });
+  return { ...target, ...patch };
+}
+
+export function getSandboxAccount(): CustomerAccountPayload {
+  const nowMs = Date.now();
+  const today = indiaDate(new Date(nowMs));
+  const mutations = readMutations();
+  const customers = resolveCustomers(today, mutations);
+  const aarav = customers.find((c) => c.id === CLUB_PLAYER_ID)!;
+
+  const user: AcademyUser = {
+    id: aarav.id,
+    email: aarav.email,
+    name: aarav.name,
+    role: "customer",
+  };
+
+  const bookingsById = new Map<string, AcademyBooking>();
+  for (let offset = -30; offset <= ACADEMY.bookingWindowDays; offset += 1) {
+    const day = resolveDay(addDays(today, offset), today, nowMs, mutations);
+    for (const booking of day.bookings) {
+      if (booking.customerId === aarav.id) {
+        bookingsById.set(booking.id, booking);
+      }
+    }
+  }
+  for (const booking of mutations.addedBookings) {
+    if (booking.customerId === aarav.id) {
+      bookingsById.set(
+        booking.id,
+        applyBookingPatchAndExpiry(booking, mutations.bookingPatches, nowMs),
+      );
+    }
+  }
+
+  return {
+    user,
+    bookings: Array.from(bookingsById.values()).sort((a, b) =>
+      b.startsAt.localeCompare(a.startsAt),
+    ),
+    membership: aarav.membership,
+    attendance: aarav.attendance,
+    paymentMode: "live",
+  };
+}
+
+export function activateSandboxMembership(): AcademyMembership {
+  const nowMs = Date.now();
+  const today = indiaDate(new Date(nowMs));
+  const mutations = readMutations();
+  const membership: AcademyMembership = {
+    id: `mem_Dpa${nowMs.toString(36)}`,
+    customerId: CLUB_PLAYER_ID,
+    status: "active",
+    currentPeriodStart: today,
+    paidThrough: addDays(today, 30),
+    cancelAtPeriodEnd: false,
+    subscriptionId: `sub_Dpa${nowMs.toString(36)}`,
+  };
+  saveMutations({
+    ...mutations,
+    hasMembershipOverride: true,
+    aaravMembership: membership,
+  });
+  return membership;
+}
+
+export function cancelSandboxMembershipRenewal(): AcademyMembership {
+  const nowMs = Date.now();
+  const today = indiaDate(new Date(nowMs));
+  const mutations = readMutations();
+  const customers = resolveCustomers(today, mutations);
+  const aarav = customers.find((c) => c.id === CLUB_PLAYER_ID);
+  if (!aarav?.membership) throw new Error("No active membership found.");
+  const updated: AcademyMembership = {
+    ...aarav.membership,
+    cancelAtPeriodEnd: true,
+  };
+  saveMutations({
+    ...mutations,
+    hasMembershipOverride: true,
+    aaravMembership: updated,
+  });
+  return updated;
+}
+
 export function getSandboxSchedule(date: string): AdminSchedulePayload {
-  const state = expireStaleHolds(readState());
-  return buildScheduleForDate(state, date);
+  const nowMs = Date.now();
+  const today = indiaDate(new Date(nowMs));
+  const mutations = readMutations();
+  return resolveDay(date, today, nowMs, mutations);
 }
 
 export function getSandboxCustomers(): AdminCustomersPayload {
-  const state = readState();
-  return { customers: state.customers };
+  const nowMs = Date.now();
+  const today = indiaDate(new Date(nowMs));
+  const mutations = readMutations();
+  return { customers: resolveCustomers(today, mutations) };
 }
 
-export function getSandboxCustomerBookingCounts(): Record<
-  string,
-  { count: number; spentPaise: number }
-> {
-  const state = expireStaleHolds(readState());
+function aggregateCountsForRange(
+  startDate: string,
+  endDate: string,
+  today: string,
+  nowMs: number,
+  mutations: SandboxMutations,
+): Record<string, { count: number; spentPaise: number }> {
   const counts: Record<string, { count: number; spentPaise: number }> = {};
-  for (const booking of state.bookings) {
-    if (!booking.customerId) continue;
-    if (!["confirmed", "checked_in", "completed", "no_show"].includes(booking.status)) {
-      continue;
+  if (endDate < startDate) return counts;
+
+  const span = Math.max(0, daysBetween(startDate, endDate));
+  for (let i = 0; i <= span; i += 1) {
+    const date = addDays(startDate, i);
+    const day = resolveDay(date, today, nowMs, mutations);
+    for (const booking of day.bookings) {
+      if (!booking.customerId) continue;
+      if (
+        !["confirmed", "checked_in", "completed", "no_show"].includes(
+          booking.status,
+        )
+      ) {
+        continue;
+      }
+      const existing = counts[booking.customerId] ?? {
+        count: 0,
+        spentPaise: 0,
+      };
+      existing.count += 1;
+      existing.spentPaise += Math.max(
+        0,
+        booking.amountPaise - booking.refundedPaise,
+      );
+      counts[booking.customerId] = existing;
     }
-    const existing = counts[booking.customerId] ?? { count: 0, spentPaise: 0 };
-    existing.count += 1;
-    existing.spentPaise += Math.max(0, booking.amountPaise - booking.refundedPaise);
-    counts[booking.customerId] = existing;
   }
   return counts;
 }
 
+export function getSandboxCustomerBookingCounts(
+  windowDays = 30,
+): Record<string, { count: number; spentPaise: number }> {
+  const nowMs = Date.now();
+  const today = indiaDate(new Date(nowMs));
+  const mutations = readMutations();
+  const rawStart = addDays(today, -(windowDays - 1));
+  const startDate =
+    today >= CLUB_EPOCH_DATE && rawStart < CLUB_EPOCH_DATE
+      ? CLUB_EPOCH_DATE
+      : rawStart;
+  return aggregateCountsForRange(startDate, today, today, nowMs, mutations);
+}
+
+export function getSandboxCustomerLifetimeCounts(): Record<
+  string,
+  { count: number; spentPaise: number }
+> {
+  const nowMs = Date.now();
+  const today = indiaDate(new Date(nowMs));
+  const mutations = readMutations();
+  const startDate = today >= CLUB_EPOCH_DATE ? CLUB_EPOCH_DATE : today;
+  return aggregateCountsForRange(startDate, today, today, nowMs, mutations);
+}
+
 export function getSandboxReconciliation(): AdminReconciliationPayload {
-  const state = readState();
+  const nowMs = Date.now();
+  const today = indiaDate(new Date(nowMs));
+  const twoDaysAgo = addDays(today, -2);
+  const tomorrow = addDays(today, 1);
+  const mutations = readMutations();
+  const cleared = mutations.reconciliationClearedAnchor === today;
+
   return {
     paymentMode: "live",
-    generatedAt: new Date().toISOString(),
-    attempts: state.reconciliation.attempts,
-    refunds: state.reconciliation.refunds,
-    cancellations: state.reconciliation.cancellations,
-    webhooks: state.reconciliation.webhooks,
+    generatedAt: new Date(nowMs).toISOString(),
+    attempts: cleared
+      ? []
+      : [
+          {
+            id: "att_DpaOrder01",
+            kind: "court",
+            bookingId: `DPA-${tomorrow.replaceAll("-", "")}-T4`,
+            customerName: "Aarav Rawat",
+            amountPaise: ACADEMY.courtPricePaise,
+            providerId: "order_Dpa7721",
+            status: "reconcile",
+            createdAt: slotStart(today, 12),
+            lastCheckedAt: null,
+          },
+        ],
+    refunds: cleared
+      ? []
+      : [
+          {
+            id: "ref_Dpa01",
+            bookingId: `DPA-${twoDaysAgo.replaceAll("-", "")}-05`,
+            customerName: "Ananya Chauhan",
+            paymentId: "pay_Dpa6610",
+            providerRefundId: null,
+            amountPaise: ACADEMY.courtPricePaise,
+            status: "pending",
+            reason: "Rain cancellation approved by front desk",
+            createdAt: slotStart(twoDaysAgo, 17),
+            lastCheckedAt: null,
+          },
+        ],
+    cancellations: [],
+    webhooks: cleared ? { failed: 0, processing: 0 } : { failed: 0, processing: 1 },
     instructions: [
       "Retry safely processes queued jobs; failed refunds need merchant review in Razorpay before any further refund is issued.",
       "Use the displayed order, payment or refund reference in the merchant dashboard. An unprocessed refund has not returned money to the customer.",
@@ -1034,19 +704,44 @@ export function getSandboxReconciliation(): AdminReconciliationPayload {
 }
 
 export function getSandboxAnalytics(
-  windowDays: AnalyticsWindowDays,
-  endDate: string,
+  window: AnalyticsWindowOption = 14,
+  requestedEndDate?: string,
 ): AdminAnalyticsPayload {
-  const state = expireStaleHolds(readState());
-  const schedules: AdminSchedulePayload[] = [];
-  for (let offset = windowDays - 1; offset >= 0; offset -= 1) {
-    const date = addDays(endDate, -offset);
-    schedules.push(buildScheduleForDate(state, date));
+  const nowMs = Date.now();
+  const today = indiaDate(new Date(nowMs));
+  // Clamp to today so pre-seeded future slots never leak into historical analytics
+  const rawEnd =
+    requestedEndDate && isValidDate(requestedEndDate) ? requestedEndDate : today;
+  const endDate = rawEnd > today ? today : rawEnd;
+
+  let startDate: string;
+  let windowLabel: string;
+  if (window === "all") {
+    startDate = endDate >= CLUB_EPOCH_DATE ? CLUB_EPOCH_DATE : endDate;
+    windowLabel = "Since Apr 2026";
+  } else {
+    const rawStart = addDays(endDate, -(window - 1));
+    startDate =
+      endDate >= CLUB_EPOCH_DATE && rawStart < CLUB_EPOCH_DATE
+        ? CLUB_EPOCH_DATE
+        : rawStart;
+    windowLabel = `${window}d`;
   }
+
+  const mutations = readMutations();
+  const customers = resolveCustomers(today, mutations);
+  const totalDays = Math.max(1, daysBetween(startDate, endDate) + 1);
+  const schedules: AdminSchedulePayload[] = [];
+  for (let i = 0; i < totalDays; i += 1) {
+    const date = addDays(startDate, i);
+    schedules.push(resolveDay(date, today, nowMs, mutations));
+  }
+
   return computeAcademyAnalytics({
     schedules,
-    customers: state.customers,
-    windowDays,
+    customers,
+    windowDays: schedules.length,
+    windowLabel,
     endDate,
   });
 }
@@ -1062,19 +757,23 @@ export function sandboxCreateStaffBooking(input: {
   paymentStatus: PaymentStatus;
   reason?: string;
 }): AcademyBooking {
-  const state = expireStaleHolds(readState());
-  const court = state.courts.find((c) => c.id === input.courtId);
+  const nowMs = Date.now();
+  const today = indiaDate(new Date(nowMs));
+  const targetDate = indiaDate(input.startsAt);
+  const mutations = readMutations();
+  const court = CLUB_COURTS.find((c) => c.id === input.courtId);
   if (!court) throw new Error("Selected court was not found.");
 
+  const schedule = resolveDay(targetDate, today, nowMs, mutations);
   const endsAt = new Date(Date.parse(input.startsAt) + 3_600_000).toISOString();
   const conflict =
-    state.bookings.some(
+    schedule.bookings.some(
       (b) =>
         b.courtId === input.courtId &&
         isBlockingStatus(b.status) &&
         overlaps(input.startsAt, endsAt, b.startsAt, b.endsAt),
     ) ||
-    state.blocks.some(
+    schedule.blocks.some(
       (blk) =>
         blk.courtId === input.courtId &&
         overlaps(input.startsAt, endsAt, blk.startsAt, blk.endsAt),
@@ -1084,7 +783,7 @@ export function sandboxCreateStaffBooking(input: {
   }
 
   const booking: AcademyBooking = {
-    id: `DPA-STF-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+    id: `DPA-STF-${nowMs.toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
     courtId: court.id,
     courtName: court.name,
     customerId: input.customerId ?? null,
@@ -1099,33 +798,34 @@ export function sandboxCreateStaffBooking(input: {
     source: input.source,
     reference: input.reference ?? null,
     reason: input.reason ?? null,
-    createdAt: new Date().toISOString(),
+    createdAt: new Date(nowMs).toISOString(),
   };
 
-  let customers = state.customers;
+  let addedAttendance = mutations.addedAttendance;
   if (
     input.source === "individual_play" &&
     input.amountPaise === 0 &&
     input.customerId
   ) {
-    const targetDate = indiaDate(input.startsAt);
-    customers = state.customers.map((c) => {
-      if (c.id !== input.customerId) return c;
-      if (c.attendance.some((a) => a.date === targetDate)) return c;
-      const entry: AcademyAttendance = {
-        id: `att-dpa-${Date.now()}`,
-        customerId: c.id,
-        date: targetDate,
-        checkedInAt: new Date().toISOString(),
-      };
-      return { ...c, attendance: [...c.attendance, entry] };
-    });
+    const customers = resolveCustomers(today, mutations);
+    const customer = customers.find((c) => c.id === input.customerId);
+    if (customer && !customer.attendance.some((a) => a.date === targetDate)) {
+      addedAttendance = [
+        ...addedAttendance,
+        {
+          id: `att-dpa-${nowMs}`,
+          customerId: customer.id,
+          date: targetDate,
+          checkedInAt: new Date(nowMs).toISOString(),
+        },
+      ];
+    }
   }
 
-  saveState({
-    ...state,
-    customers,
-    bookings: [booking, ...state.bookings],
+  saveMutations({
+    ...mutations,
+    addedAttendance,
+    addedBookings: [booking, ...mutations.addedBookings],
   });
   return booking;
 }
@@ -1136,17 +836,19 @@ export function sandboxBookingAction(
   reason?: string,
   refundPaise = 0,
 ): AcademyBooking {
-  const state = readState();
-  const target = state.bookings.find((b) => b.id === bookingId);
+  const nowMs = Date.now();
+  const today = indiaDate(new Date(nowMs));
+  const mutations = readMutations();
+  const target = resolveBookingById(bookingId, today, nowMs, mutations);
   if (!target) throw new Error("Reservation not found.");
 
-  let next: AcademyBooking;
+  let patch: Partial<AcademyBooking>;
   if (action === "check_in") {
-    next = { ...target, status: "checked_in" };
+    patch = { status: "checked_in" };
   } else if (action === "complete") {
-    next = { ...target, status: "completed" };
+    patch = { status: "completed" };
   } else if (action === "no_show") {
-    next = { ...target, status: "no_show" };
+    patch = { status: "no_show" };
   } else {
     const nextRefunded = Math.min(
       target.amountPaise,
@@ -1158,8 +860,7 @@ export function sandboxBookingAction(
         : nextRefunded >= target.amountPaise
           ? "refunded"
           : "partially_refunded";
-    next = {
-      ...target,
+    patch = {
       status: "cancelled",
       paymentStatus: nextPayment,
       refundedPaise: nextRefunded,
@@ -1167,11 +868,14 @@ export function sandboxBookingAction(
     };
   }
 
-  saveState({
-    ...state,
-    bookings: state.bookings.map((b) => (b.id === bookingId ? next : b)),
+  saveMutations({
+    ...mutations,
+    bookingPatches: {
+      ...mutations.bookingPatches,
+      [bookingId]: { ...mutations.bookingPatches[bookingId], ...patch },
+    },
   });
-  return next;
+  return { ...target, ...patch };
 }
 
 export function sandboxCreateBlock(input: {
@@ -1180,15 +884,19 @@ export function sandboxCreateBlock(input: {
   endsAt: string;
   reason: string;
 }): AcademyBlock {
-  const state = expireStaleHolds(readState());
+  const nowMs = Date.now();
+  const today = indiaDate(new Date(nowMs));
+  const targetDate = indiaDate(input.startsAt);
+  const mutations = readMutations();
+  const schedule = resolveDay(targetDate, today, nowMs, mutations);
   const conflict =
-    state.bookings.some(
+    schedule.bookings.some(
       (b) =>
         b.courtId === input.courtId &&
         isBlockingStatus(b.status) &&
         overlaps(input.startsAt, input.endsAt, b.startsAt, b.endsAt),
     ) ||
-    state.blocks.some(
+    schedule.blocks.some(
       (blk) =>
         blk.courtId === input.courtId &&
         overlaps(input.startsAt, input.endsAt, blk.startsAt, blk.endsAt),
@@ -1198,31 +906,35 @@ export function sandboxCreateBlock(input: {
   }
 
   const block: AcademyBlock = {
-    id: `blk-${Date.now()}`,
+    id: `blk-${nowMs}`,
     courtId: input.courtId,
     startsAt: input.startsAt,
     endsAt: input.endsAt,
     reason: input.reason,
   };
-  saveState({ ...state, blocks: [...state.blocks, block] });
+  saveMutations({
+    ...mutations,
+    addedBlocks: [...mutations.addedBlocks, block],
+  });
   return block;
 }
 
 export function sandboxRemoveBlock(blockId: string) {
-  const state = readState();
-  saveState({
-    ...state,
-    blocks: state.blocks.filter((b) => b.id !== blockId),
+  const mutations = readMutations();
+  saveMutations({
+    ...mutations,
+    addedBlocks: mutations.addedBlocks.filter((b) => b.id !== blockId),
+    removedBlockIds: mutations.removedBlockIds.includes(blockId)
+      ? mutations.removedBlockIds
+      : [...mutations.removedBlockIds, blockId],
   });
 }
 
 export function sandboxSaveCustomerNote(customerId: string, note: string) {
-  const state = readState();
-  saveState({
-    ...state,
-    customers: state.customers.map((c) =>
-      c.id === customerId ? { ...c, note } : c,
-    ),
+  const mutations = readMutations();
+  saveMutations({
+    ...mutations,
+    customerNotes: { ...mutations.customerNotes, [customerId]: note },
   });
 }
 
@@ -1230,39 +942,37 @@ export function sandboxRecordAttendance(
   customerId: string,
   date: string,
 ): AcademyAttendance {
-  const state = readState();
-  const customer = state.customers.find((c) => c.id === customerId);
+  const nowMs = Date.now();
+  const today = indiaDate(new Date(nowMs));
+  const mutations = readMutations();
+  const customers = resolveCustomers(today, mutations);
+  const customer = customers.find((c) => c.id === customerId);
   if (!customer) throw new Error("Player not found.");
   if (customer.attendance.some((a) => a.date === date)) {
     throw new Error("Today's member visit has already been recorded.");
   }
   const entry: AcademyAttendance = {
-    id: `att-dpa-${Date.now()}`,
+    id: `att-dpa-${nowMs}`,
     customerId,
     date,
-    checkedInAt: new Date().toISOString(),
+    checkedInAt: new Date(nowMs).toISOString(),
   };
-  saveState({
-    ...state,
-    customers: state.customers.map((c) =>
-      c.id === customerId ? { ...c, attendance: [...c.attendance, entry] } : c,
-    ),
+  saveMutations({
+    ...mutations,
+    addedAttendance: [...mutations.addedAttendance, entry],
   });
   return entry;
 }
 
 export function sandboxRetryReconciliation(): ReconciliationResult {
-  const state = readState();
-  const processed =
-    state.reconciliation.attempts.length + state.reconciliation.refunds.length;
-  saveState({
-    ...state,
-    reconciliation: {
-      attempts: [],
-      refunds: [],
-      cancellations: [],
-      webhooks: { failed: 0, processing: 0 },
-    },
+  const nowMs = Date.now();
+  const today = indiaDate(new Date(nowMs));
+  const current = getSandboxReconciliation();
+  const processed = current.attempts.length + current.refunds.length;
+  const mutations = readMutations();
+  saveMutations({
+    ...mutations,
+    reconciliationClearedAnchor: today,
   });
   return { processed, failed: 0, unresolved: 0 };
 }

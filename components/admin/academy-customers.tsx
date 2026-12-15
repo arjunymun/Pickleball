@@ -11,6 +11,7 @@ import type {
 } from "@/lib/academy/contracts";
 import {
   getSandboxCustomerBookingCounts,
+  getSandboxCustomerLifetimeCounts,
   getSandboxCustomers,
   sandboxRecordAttendance,
   sandboxSaveCustomerNote,
@@ -34,6 +35,9 @@ export function AcademyCustomers() {
   const [bookingCounts, setBookingCounts] = useState<
     Record<string, { count: number; spentPaise: number }>
   >({});
+  const [lifetimeCounts, setLifetimeCounts] = useState<
+    Record<string, { count: number; spentPaise: number }>
+  >({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -50,10 +54,12 @@ export function AcademyCustomers() {
     try {
       if (workspaceMode === "local") {
         const result = getSandboxCustomers();
-        const counts = getSandboxCustomerBookingCounts();
+        const counts = getSandboxCustomerBookingCounts(30);
+        const lifetime = getSandboxCustomerLifetimeCounts();
         if (version === requestVersion.current) {
           setCustomers(result.customers);
           setBookingCounts(counts);
+          setLifetimeCounts(lifetime);
         }
       } else {
         const result = await academyFetch<AdminCustomersPayload>(
@@ -83,7 +89,7 @@ export function AcademyCustomers() {
   const query = search.trim().toLowerCase();
 
   function isFrequentRegular(customer: AcademyCustomer): boolean {
-    return !paidMember(customer.membership) && (bookingCounts[customer.id]?.count ?? 0) >= 4;
+    return !paidMember(customer.membership) && (bookingCounts[customer.id]?.count ?? 0) >= 6;
   }
 
   function needsFollowUp(customer: AcademyCustomer): boolean {
@@ -250,6 +256,7 @@ export function AcademyCustomers() {
             (entry) => entry.date === today,
           );
           const stats = bookingCounts[customer.id];
+          const lifeStats = lifetimeCounts[customer.id];
           return (
             <article
               className={`${styles.player} ${isVip ? styles.vipPlayer : ""}`}
@@ -279,7 +286,8 @@ export function AcademyCustomers() {
                 {stats ? (
                   <p>
                     {stats.count} {stats.count === 1 ? "booking" : "bookings"} ·{" "}
-                    {formatMoney(stats.spentPaise)} in 14d
+                    {formatMoney(stats.spentPaise)} (30d)
+                    {lifeStats ? ` · ${lifeStats.count} since Apr 2026` : ""}
                   </p>
                 ) : null}
               </div>

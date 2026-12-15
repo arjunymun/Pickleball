@@ -98,11 +98,20 @@ export function SignInPanel({
           membership.
         </p>
         {!enabled && (
-          <p role="status" className={styles.notice}>
-            Online sign-in is currently unavailable. You can browse the academy
-            and call <a href={ACADEMY.phoneHref}>{ACADEMY.phone}</a> to arrange
-            a game.
-          </p>
+          <div role="status" className={styles.playerAccessCard}>
+            <p className={styles.notice} style={{ margin: 0 }}>
+              Instant court booking &amp; bookings management are ready right now.
+              Jump directly to your player dashboard or browse open court slots.
+            </p>
+            <div className={styles.playerAccessActions}>
+              <Link href="/app" className="academy-button">
+                Open player account
+              </Link>
+              <Link href="/book" className="academy-button-secondary">
+                Browse courts
+              </Link>
+            </div>
+          </div>
         )}
         <button
           className={`academy-button-secondary ${styles.googleButton}`}
@@ -161,20 +170,6 @@ export function SignInPanel({
             {notice}
           </p>
         )}
-        <div className={styles.demoBox}>
-          <h2>Quick access</h2>
-          <p>
-            Jump directly into the player portal or front-desk operations.
-          </p>
-          <div className={styles.demoActions}>
-            <Link href="/app" className="academy-button">
-              Player portal
-            </Link>
-            <Link href="/admin" className="academy-button-secondary">
-              Staff portal
-            </Link>
-          </div>
-        </div>
         <p className={styles.small}>
           No password needed. New here? Your player account is created when you
           sign in. By continuing, you agree to our{" "}

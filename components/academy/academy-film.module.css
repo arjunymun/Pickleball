@@ -5,8 +5,10 @@
 .frame {
   width: 100%;
   overflow: hidden;
-  border: 1px solid #ffffff24;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
   background: #080f18;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.42);
 }
 
 .media {

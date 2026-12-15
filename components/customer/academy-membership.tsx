@@ -35,6 +35,7 @@ export function AcademyMembershipPage() {
   const [renewalConsent, setRenewalConsent] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [monthlyVisits, setMonthlyVisits] = useState<8 | 16 | 20 | 24>(20);
   const checkoutKey = useRef<string | null>(null);
 
   const localAccount =
@@ -195,6 +196,45 @@ export function AcademyMembershipPage() {
             include a free private court reservation. Individual play is subject
             to court space; call ahead to arrange your visit.
           </p>
+          <div className={styles.calcCard} aria-label="Monthly membership value estimator">
+            <div className={styles.calcTop}>
+              <div>
+                <strong>Estimate your monthly value</strong>
+                <span>Compare drop-in rates vs. active membership</span>
+              </div>
+              <div className={styles.calcPills} role="group" aria-label="Monthly sessions">
+                {([8, 16, 20, 24] as const).map((count) => (
+                  <button
+                    key={count}
+                    type="button"
+                    aria-pressed={monthlyVisits === count}
+                    onClick={() => setMonthlyVisits(count)}
+                  >
+                    {count}/mo
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className={styles.calcSummary}>
+              <span>
+                {monthlyVisits} daily open-play hours (₹125/hr) + 6 member
+                court hours (₹100 off) ={" "}
+                <strong>
+                  {formatMoney(monthlyVisits * 12_500 + 6 * 10_000)} value
+                </strong>
+              </span>
+              <span className={styles.calcSaving}>
+                {monthlyVisits * 12_500 + 6 * 10_000 >
+                ACADEMY.membershipPricePaise
+                  ? `Net upside: ${formatMoney(
+                      monthlyVisits * 12_500 +
+                        6 * 10_000 -
+                        ACADEMY.membershipPricePaise,
+                    )}/mo`
+                  : "Break-even at 16+ visits/mo"}
+              </span>
+            </div>
+          </div>
           <div className={styles.membershipPhoto}>
             <Image
               src={ACADEMY.photos.daylight}

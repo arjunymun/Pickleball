@@ -18,11 +18,11 @@ export function SiteFooter() {
             <a href={ACADEMY.phoneHref}>{ACADEMY.phone}</a>
           </div>
           <nav className="academy-footer__links" aria-label="Footer navigation">
+            <Link href="/book">Book a court</Link>
+            <Link href="/membership">Membership</Link>
             <Link href="/contact">Contact</Link>
             <Link href="/terms">Terms</Link>
             <Link href="/privacy">Privacy</Link>
-            <Link href="/admin">Staff portal</Link>
-            <Link href="/demo">Architecture</Link>
           </nav>
         </div>
         <div className="academy-footer__bottom">

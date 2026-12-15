@@ -8,10 +8,10 @@ import styles from "./site-header.module.css";
 
 const links = [
   { href: "/#courts", label: "The courts" },
+  { href: "/#pricing", label: "Pricing" },
   { href: "/membership", label: "Membership" },
   { href: "/#visit", label: "Visit us" },
   { href: "/app", label: "My bookings" },
-  { href: "/admin", label: "Staff portal" },
 ];
 
 export function SiteHeader() {
@@ -49,11 +49,20 @@ export function SiteHeader() {
           className={`academy-header__nav ${styles.desktopNav}`}
           aria-label="Main navigation"
         >
-          {links.map((link) => (
-            <Link key={link.href} href={link.href}>
-              {link.label}
-            </Link>
-          ))}
+          {links.map((link) => {
+            const active =
+              !link.href.startsWith("/#") &&
+              (pathname === link.href || pathname.startsWith(`${link.href}/`));
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                aria-current={active ? "page" : undefined}
+              >
+                {link.label}
+              </Link>
+            );
+          })}
         </nav>
         <div className={`academy-header__actions ${styles.desktopActions}`}>
           <Link href="/sign-in" className="academy-button-secondary">

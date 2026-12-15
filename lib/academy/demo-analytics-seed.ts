@@ -1,12 +1,12 @@
 import type {
   AdminAnalyticsPayload,
-  AnalyticsWindowDays,
+  AnalyticsWindowOption,
 } from "@/lib/academy/analytics";
 import { getSandboxAnalytics } from "@/lib/academy/sandbox-store";
 import { indiaDate } from "@/lib/academy/time";
 
 export function buildDemoAnalytics(
-  windowDays: AnalyticsWindowDays = 14,
+  window: AnalyticsWindowOption = 14,
 ): AdminAnalyticsPayload {
-  return getSandboxAnalytics(windowDays, indiaDate());
+  return getSandboxAnalytics(window, indiaDate());
 }

@@ -8,6 +8,7 @@ import type {
 import { addDays, formatCourtDate, formatCourtTime, hourInIndia, slotStart } from "@/lib/academy/time";
 
 export type AnalyticsWindowDays = 7 | 14 | 30;
+export type AnalyticsWindowOption = AnalyticsWindowDays | 90 | "all";
 
 export interface DailyTrendPoint {
   date: string;
@@ -21,6 +22,19 @@ export interface DailyTrendPoint {
   netRevenuePaise: number;
   noShowCount: number;
   cancelledCount: number;
+}
+
+export interface MonthlyTrendPoint {
+  monthKey: string;
+  label: string;
+  daysCount: number;
+  bookingCount: number;
+  occupiedHours: number;
+  capacityHours: number;
+  utilizationPct: number;
+  collectedPaise: number;
+  refundedPaise: number;
+  netRevenuePaise: number;
 }
 
 export interface HourlyUtilizationBucket {
@@ -92,7 +106,8 @@ export interface AutomationDraft {
 }
 
 export interface AdminAnalyticsPayload {
-  windowDays: AnalyticsWindowDays;
+  windowDays: number;
+  windowLabel: string;
   startDate: string;
   endDate: string;
   generatedAt: string;
@@ -113,6 +128,7 @@ export interface AdminAnalyticsPayload {
     offPeakOpenCourtHours: number;
   };
   dailyTrends: DailyTrendPoint[];
+  monthlyTrends: MonthlyTrendPoint[];
   hourlyHeatmap: HourlyUtilizationBucket[];
   sourceMix: SourceBreakdownItem[];
   courtPerformance: CourtPerformanceItem[];
@@ -177,11 +193,13 @@ export function buildWhatsAppHref(
 export function computeAcademyAnalytics(input: {
   schedules: AdminSchedulePayload[];
   customers: AcademyCustomer[];
-  windowDays: AnalyticsWindowDays;
+  windowDays: number;
+  windowLabel?: string;
   endDate: string;
   generatedAt?: string;
 }): AdminAnalyticsPayload {
   const { schedules, customers, windowDays, endDate } = input;
+  const windowLabel = input.windowLabel ?? `${windowDays}d`;
   const generatedAt = input.generatedAt ?? new Date().toISOString();
   const sortedSchedules = schedules
     .slice()
@@ -429,6 +447,7 @@ export function computeAcademyAnalytics(input: {
     }))
     .sort((a, b) => a.courtName.localeCompare(b.courtName));
 
+  const vipRegularMin = Math.max(4, Math.round(windowDays * 0.25));
   const topPlayers: TopPlayerItem[] = Array.from(playerAggregates.values())
     .sort(
       (a, b) =>
@@ -444,9 +463,56 @@ export function computeAcademyAnalytics(input: {
       revenuePaise: entry.revenuePaise,
       tier: entry.isMember
         ? "vip_member"
-        : entry.bookingCount >= 4
+        : entry.bookingCount >= vipRegularMin
           ? "vip_regular"
           : "player",
+    }));
+
+  const monthBuckets = new Map<
+    string,
+    {
+      monthKey: string;
+      daysCount: number;
+      bookingCount: number;
+      occupiedHours: number;
+      capacityHours: number;
+      collectedPaise: number;
+      refundedPaise: number;
+      netRevenuePaise: number;
+    }
+  >();
+  for (const day of dailyTrends) {
+    const monthKey = day.date.slice(0, 7);
+    const current = monthBuckets.get(monthKey) ?? {
+      monthKey,
+      daysCount: 0,
+      bookingCount: 0,
+      occupiedHours: 0,
+      capacityHours: 0,
+      collectedPaise: 0,
+      refundedPaise: 0,
+      netRevenuePaise: 0,
+    };
+    current.daysCount += 1;
+    current.bookingCount += day.bookingCount;
+    current.occupiedHours += day.occupiedHours;
+    current.capacityHours += day.capacityHours;
+    current.collectedPaise += day.collectedPaise;
+    current.refundedPaise += day.refundedPaise;
+    current.netRevenuePaise += day.netRevenuePaise;
+    monthBuckets.set(monthKey, current);
+  }
+  const monthFormatter = new Intl.DateTimeFormat("en-IN", {
+    timeZone: ACADEMY.timezone,
+    month: "short",
+    year: "numeric",
+  });
+  const monthlyTrends: MonthlyTrendPoint[] = Array.from(monthBuckets.values())
+    .sort((a, b) => a.monthKey.localeCompare(b.monthKey))
+    .map((bucket) => ({
+      ...bucket,
+      label: monthFormatter.format(new Date(`${bucket.monthKey}-15T12:00:00+05:30`)),
+      utilizationPct: roundPct(bucket.occupiedHours, bucket.capacityHours),
     }));
 
   // Membership health
@@ -586,8 +652,9 @@ export function computeAcademyAnalytics(input: {
   }
 
   // 4. Membership upgrade candidates
+  const minUpgradeCount = Math.max(3, Math.round(windowDays * 0.2));
   const upgradeCandidates = Array.from(nonMemberBookingsByName.values())
-    .filter((entry) => entry.count >= 3)
+    .filter((entry) => entry.count >= minUpgradeCount)
     .sort((a, b) => b.count - a.count)
     .slice(0, 2);
 
@@ -600,7 +667,7 @@ export function computeAcademyAnalytics(input: {
       category: "membership_upgrade",
       priority: "medium",
       title: `Pitch membership to repeat player ${candidate.name}`,
-      summary: `Booked ${candidate.count} court sessions in ${windowDays} days (${formatMoney(candidate.totalPaise)} spent; would save ${formatMoney(courtSavings)} on court fees alone).`,
+      summary: `Booked ${candidate.count} court sessions in ${windowLabel} (${formatMoney(candidate.totalPaise)} spent; would save ${formatMoney(courtSavings)} on court fees alone).`,
       impactLabel: `+${formatMoney(ACADEMY.membershipPricePaise)}/mo potential MRR`,
       recipientName: candidate.name,
       recipientPhone: candidate.customer?.phone ?? null,
@@ -638,6 +705,7 @@ export function computeAcademyAnalytics(input: {
 
   return {
     windowDays,
+    windowLabel,
     startDate,
     endDate,
     generatedAt,
@@ -661,6 +729,7 @@ export function computeAcademyAnalytics(input: {
       offPeakOpenCourtHours,
     },
     dailyTrends,
+    monthlyTrends,
     hourlyHeatmap,
     sourceMix,
     courtPerformance,

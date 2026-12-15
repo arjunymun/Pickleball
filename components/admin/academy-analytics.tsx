@@ -6,6 +6,7 @@ import {
   buildAnalyticsCsv,
   type AdminAnalyticsPayload,
   type AnalyticsWindowDays,
+  type AnalyticsWindowOption,
 } from "@/lib/academy/analytics";
 import { academyFetch } from "@/lib/academy/client";
 import { getSandboxAnalytics, useSandboxVersion } from "@/lib/academy/sandbox-store";
@@ -15,11 +16,18 @@ import { AnalyticsBoard } from "./analytics-board";
 import analyticsStyles from "./analytics.module.css";
 import styles from "./operations.module.css";
 
-const WINDOW_OPTIONS: AnalyticsWindowDays[] = [7, 14, 30];
+const LIVE_WINDOWS: AnalyticsWindowDays[] = [7, 14, 30];
+const LOCAL_WINDOWS: Array<{ value: AnalyticsWindowOption; label: string }> = [
+  { value: 7, label: "7d" },
+  { value: 14, label: "14d" },
+  { value: 30, label: "30d" },
+  { value: 90, label: "90d" },
+  { value: "all", label: "Since Apr 2026" },
+];
 
 export function AcademyAnalytics() {
   const workspaceMode = useAdminWorkspaceMode();
-  const [days, setDays] = useState<AnalyticsWindowDays>(14);
+  const [windowOption, setWindowOption] = useState<AnalyticsWindowOption>(14);
   const [payload, setPayload] = useState<AdminAnalyticsPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -32,11 +40,15 @@ export function AcademyAnalytics() {
     setError("");
     try {
       const endDate = indiaDate();
+      const apiDays: AnalyticsWindowDays =
+        windowOption === 7 || windowOption === 14 || windowOption === 30
+          ? windowOption
+          : 30;
       const result =
         workspaceMode === "local"
-          ? getSandboxAnalytics(days, endDate)
+          ? getSandboxAnalytics(windowOption, endDate)
           : await academyFetch<AdminAnalyticsPayload>(
-              `/api/admin/analytics?days=${days}&endDate=${encodeURIComponent(endDate)}`,
+              `/api/admin/analytics?days=${apiDays}&endDate=${encodeURIComponent(endDate)}`,
             );
       if (version === requestVersion.current) setPayload(result);
     } catch (failure) {
@@ -50,7 +62,7 @@ export function AcademyAnalytics() {
     } finally {
       if (version === requestVersion.current) setLoading(false);
     }
-  }, [days, workspaceMode]);
+  }, [windowOption, workspaceMode]);
 
   useEffect(() => {
     void load();
@@ -90,16 +102,19 @@ export function AcademyAnalytics() {
         </div>
         <div className={styles.actions}>
           <div className={analyticsStyles.windowGroup} role="group" aria-label="Analytics window">
-            {WINDOW_OPTIONS.map((option) => (
+            {(workspaceMode === "local"
+              ? LOCAL_WINDOWS
+              : LIVE_WINDOWS.map((d) => ({ value: d, label: `${d}d` }))
+            ).map((option) => (
               <button
-                key={option}
+                key={String(option.value)}
                 type="button"
                 className={analyticsStyles.windowButton}
-                aria-pressed={days === option}
+                aria-pressed={windowOption === option.value}
                 disabled={loading}
-                onClick={() => setDays(option)}
+                onClick={() => setWindowOption(option.value)}
               >
-                {option}d
+                {option.label}
               </button>
             ))}
           </div>
@@ -142,7 +157,7 @@ export function AcademyAnalytics() {
       ) : (
         <p className={styles.empty} role="status">
           {loading
-            ? `Aggregating ${days}-day court schedule and membership data…`
+            ? "Aggregating club schedule and membership history…"
             : "Connect to the academy service to load analytics."}
         </p>
       )}
