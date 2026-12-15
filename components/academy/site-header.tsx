@@ -4,6 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { AcademyBrand } from "@/components/academy/brand";
+import {
+  getSandboxSignedInUser,
+  useSandboxVersion,
+} from "@/lib/academy/sandbox-store";
+import { useIsClient } from "@/lib/academy/use-is-client";
 import styles from "./site-header.module.css";
 
 const links = [
@@ -16,6 +21,12 @@ const links = [
 
 export function SiteHeader() {
   const pathname = usePathname();
+  const isClient = useIsClient();
+  const sandboxVersion = useSandboxVersion();
+  const localUser =
+    isClient && sandboxVersion >= 0 ? getSandboxSignedInUser() : null;
+  const firstName = localUser?.name.trim().split(/\s+/)[0] || "Account";
+
   const [openPath, setOpenPath] = useState<string | null>(null);
   const menuOpen = openPath === pathname;
   const menuId = useId();
@@ -65,9 +76,15 @@ export function SiteHeader() {
           })}
         </nav>
         <div className={`academy-header__actions ${styles.desktopActions}`}>
-          <Link href="/sign-in" className="academy-button-secondary">
-            Sign in
-          </Link>
+          {localUser ? (
+            <Link href="/app" className="academy-button-secondary">
+              {firstName}
+            </Link>
+          ) : (
+            <Link href="/sign-in" className="academy-button-secondary">
+              Sign in
+            </Link>
+          )}
           <Link href="/book" className={`academy-button ${styles.bookButton}`}>
             Book a court
           </Link>
@@ -108,9 +125,15 @@ export function SiteHeader() {
               {link.label}
             </Link>
           ))}
-          <Link href="/sign-in" onClick={closeMenu}>
-            Sign in
-          </Link>
+          {localUser ? (
+            <Link href="/app" onClick={closeMenu}>
+              {firstName} ({localUser.email})
+            </Link>
+          ) : (
+            <Link href="/sign-in" onClick={closeMenu}>
+              Sign in
+            </Link>
+          )}
         </div>
       </nav>
     </header>

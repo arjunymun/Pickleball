@@ -9,6 +9,7 @@ import { ACADEMY, formatMoney } from "@/lib/academy/config";
 import type { CustomerAccountPayload } from "@/lib/academy/contracts";
 import {
   getSandboxAccount,
+  signOutSandboxPlayer,
   useSandboxVersion,
 } from "@/lib/academy/sandbox-store";
 import { useIsClient } from "@/lib/academy/use-is-client";
@@ -60,6 +61,33 @@ export function CustomerAccount({
         </div>
       </div>
     );
+  if (useLocalMode && !localAccount)
+    return (
+      <div className={styles.page}>
+        <h1 className={`academy-heading ${styles.pageHeading}`}>
+          {bookingsOnly ? "Your bookings." : "Your account."}
+        </h1>
+        <div className={styles.empty}>
+          <CalendarDays size={28} />
+          <h3>Sign in to access your court bookings.</h3>
+          <p>
+            Sign in with your email to view upcoming court reservations,
+            booking references, and monthly membership benefits.
+          </p>
+          <div className={styles.actionRow}>
+            <Link
+              href={`/sign-in?next=${encodeURIComponent(pathname)}`}
+              className="academy-button"
+            >
+              Sign in
+            </Link>
+            <Link href="/book" className="academy-button-secondary">
+              Browse courts
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
   if (effectiveError || !effectiveData)
     return (
       <div className={styles.page}>
@@ -107,9 +135,13 @@ export function CustomerAccount({
             Book a court
           </Link>
           {useLocalMode ? (
-            <Link href="/sign-in" className="academy-button-secondary">
-              {effectiveData.user.email}
-            </Link>
+            <button
+              type="button"
+              className={styles.signout}
+              onClick={() => signOutSandboxPlayer()}
+            >
+              Sign out ({effectiveData.user.email})
+            </button>
           ) : (
             <SignOutButton label={effectiveData.user.email} />
           )}

@@ -94,13 +94,6 @@ export default function TermsPage() {
               academy for help.
             </li>
           </ul>
-          <h2 className="academy-heading">Test checkout</h2>
-          <p>
-            When the website displays a test-payment notice, checkout uses test
-            payments and does not collect real money. Test bookings are stored
-            in your account and are identified as test bookings. Confirm actual
-            playing arrangements with the academy.
-          </p>
           <h2 className="academy-heading">Your account</h2>
           <p>
             Use your own Google account or email address to sign in. Keep your

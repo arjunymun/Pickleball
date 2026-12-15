@@ -72,6 +72,21 @@ export function BookingStatus({ bookingId }: { bookingId: string | null }) {
         </div>
       </div>
     );
+  if (useLocalMode && !localAccount)
+    return (
+      <div className={styles.page}>
+        <div className={styles.empty}>
+          <h1 className="academy-heading">Sign in to view your booking.</h1>
+          <p>Sign in with your player account to view confirmation details.</p>
+          <Link
+            className="academy-button"
+            href={`/sign-in?next=${encodeURIComponent(`/app/bookings/confirmation?booking=${bookingId}`)}`}
+          >
+            Sign in
+          </Link>
+        </div>
+      </div>
+    );
   if (effectiveError || !booking)
     return (
       <div className={styles.page}>

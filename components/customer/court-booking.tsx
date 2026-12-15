@@ -19,6 +19,7 @@ import {
   createSandboxHold,
   getSandboxAvailability,
   getSandboxCourtIdByNumber,
+  getSandboxSignedInUser,
   useSandboxVersion,
 } from "@/lib/academy/sandbox-store";
 import { useIsClient } from "@/lib/academy/use-is-client";
@@ -120,6 +121,8 @@ export function CourtBooking({
 
   const localAvailability =
     useLocalMode && sandboxVersion >= 0 ? getSandboxAvailability(date) : null;
+  const localUser =
+    useLocalMode && sandboxVersion >= 0 ? getSandboxSignedInUser() : null;
 
   const effectiveInventory = useLocalMode ? localAvailability : inventory.data;
   const effectiveLoading = useLocalMode ? false : inventory.loading;
@@ -185,6 +188,10 @@ export function CourtBooking({
       return;
     }
     if (useLocalMode) {
+      if (!localUser) {
+        router.push(`/sign-in?next=${encodeURIComponent(selectionPath)}`);
+        return;
+      }
       setBusy(true);
       setNotice(null);
       try {
@@ -478,7 +485,9 @@ export function CourtBooking({
                   {busy
                     ? "Holding your court…"
                     : useLocalMode
-                      ? "Continue"
+                      ? localUser
+                        ? "Continue"
+                        : "Sign in to continue"
                       : session.loading
                         ? "Checking account…"
                         : session.data?.user ||

@@ -52,8 +52,8 @@ export default function ContactPage() {
           </p>
           <p>
             Individual play is arranged in person, subject to court space.
-            Private court bookings can be made online when availability and
-            checkout are enabled.
+            Private court bookings can be reserved online anytime through our
+            live 14-day booking schedule.
           </p>
         </article>
       </main>

@@ -45,15 +45,21 @@ export function AcademyMembershipPage() {
     !session.loading &&
     (Boolean(session.error) || session.data?.paymentMode !== "live");
 
-  const effectiveSession: AcademySession | null =
-    useLocalMode && localAccount
+  const effectiveSession: AcademySession | null = useLocalMode
+    ? localAccount
       ? {
           user: localAccount.user,
           configured: true,
           paymentMode: "live",
           membership: localAccount.membership,
         }
-      : session.data;
+      : {
+          user: null,
+          configured: true,
+          paymentMode: "live",
+          membership: null,
+        }
+    : session.data;
   const effectiveLoading = useLocalMode ? false : session.loading;
   const effectiveError = useLocalMode ? null : session.error;
   const membership = effectiveSession?.membership;
@@ -79,6 +85,10 @@ export function AcademyMembershipPage() {
   async function join() {
     if (busy || !renewalConsent) return;
     if (useLocalMode) {
+      if (!effectiveSession?.user) {
+        router.push("/sign-in?next=%2Fmembership");
+        return;
+      }
       setCheckoutOpen(true);
       return;
     }
@@ -400,7 +410,7 @@ export function AcademyMembershipPage() {
               >
                 {busy
                   ? "Opening checkout…"
-                  : useLocalMode || effectiveSession?.user
+                  : effectiveSession?.user
                     ? "Start monthly membership"
                     : "Sign in to join"}
               </button>

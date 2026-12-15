@@ -203,6 +203,24 @@ export function BookingReview({ bookingId }: { bookingId: string | null }) {
         </div>
       </div>
     );
+  if (useLocalMode && !localAccount)
+    return (
+      <div className={styles.page}>
+        <div className={styles.empty}>
+          <h1 className="academy-heading">Sign in to view this reservation.</h1>
+          <p>
+            Access your court hold and complete checkout with your player
+            account.
+          </p>
+          <Link
+            className="academy-button"
+            href={`/sign-in?next=${encodeURIComponent(`/book/review?booking=${bookingId}`)}`}
+          >
+            Sign in
+          </Link>
+        </div>
+      </div>
+    );
   if (!booking)
     return (
       <div className={styles.page}>

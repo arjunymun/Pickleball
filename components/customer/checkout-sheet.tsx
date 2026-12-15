@@ -25,7 +25,7 @@ export function CheckoutSheet({
   onConfirm: (method: CheckoutPaymentMethod) => void | Promise<void>;
 }) {
   const [method, setMethod] = useState<CheckoutPaymentMethod>("upi");
-  const [upiId, setUpiId] = useState("aarav@okhdfcbank");
+  const [upiId, setUpiId] = useState("");
   const [bank, setBank] = useState("HDFC Bank");
 
   if (!open) return null;
@@ -106,6 +106,7 @@ export function CheckoutSheet({
                   type="text"
                   className="academy-input"
                   value={upiId}
+                  placeholder="yourname@okhdfcbank"
                   disabled={busy}
                   onChange={(event) => setUpiId(event.target.value)}
                 />
@@ -118,7 +119,7 @@ export function CheckoutSheet({
                 <input
                   type="text"
                   className="academy-input"
-                  defaultValue="•••• •••• •••• 4242"
+                  placeholder="4111 •••• •••• 1111"
                   disabled={busy}
                 />
               </label>
@@ -128,7 +129,7 @@ export function CheckoutSheet({
                   <input
                     type="text"
                     className="academy-input"
-                    defaultValue="12/29"
+                    placeholder="MM / YY"
                     disabled={busy}
                   />
                 </label>
@@ -137,7 +138,7 @@ export function CheckoutSheet({
                   <input
                     type="password"
                     className="academy-input"
-                    defaultValue="424"
+                    placeholder="CVV"
                     disabled={busy}
                   />
                 </label>

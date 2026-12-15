@@ -13,10 +13,13 @@ import {
   getSandboxCustomers,
   getSandboxReconciliation,
   getSandboxSchedule,
+  getSandboxSignedInUser,
   resetSandbox,
   sandboxBookingAction,
   sandboxCreateStaffBooking,
   sandboxRetryReconciliation,
+  signInSandboxPlayer,
+  signOutSandboxPlayer,
 } from "@/lib/academy/sandbox-store";
 import { addDays, indiaDate, slotStart } from "@/lib/academy/time";
 
@@ -94,13 +97,32 @@ describe("interactive recruiter sandbox store", () => {
     expect(dayAfter.dailyTrends.length).toBe(dayBefore.dailyTrends.length + 1);
   });
 
-  it("creates a 10-minute hold, prevents double-booking overlap, and confirms payment", () => {
+  it("starts signed out, authenticates real players cleanly, and scopes bookings to the active account", () => {
     const tomorrow = addDays(indiaDate(), 1);
     const court3 = getSandboxCourtIdByNumber(3);
     const startsAt = slotStart(tomorrow, 20);
 
+    expect(getSandboxSignedInUser()).toBeNull();
+    expect(getSandboxAccount()).toBeNull();
+    expect(() => createSandboxHold(court3, startsAt)).toThrow(/sign in/i);
+
+    const user = signInSandboxPlayer({
+      name: "Elena Vance",
+      email: "elena@company.com",
+      phone: "+91 98111 22334",
+    });
+    expect(user.name).toBe("Elena Vance");
+    expect(getSandboxSignedInUser()?.email).toBe("elena@company.com");
+
+    const initialAccount = getSandboxAccount();
+    expect(initialAccount?.bookings).toHaveLength(0);
+    expect(
+      getSandboxCustomers().customers.some((c) => c.email === "elena@company.com"),
+    ).toBe(true);
+
     const hold = createSandboxHold(court3, startsAt);
     expect(hold.status).toBe("held");
+    expect(hold.customerName).toBe("Elena Vance");
     expect(hold.paymentStatus).toBe("pending");
     expect(hold.amountPaise).toBe(ACADEMY.courtPricePaise);
     expect(hold.holdExpiresAt).toBeTruthy();
@@ -117,11 +139,16 @@ describe("interactive recruiter sandbox store", () => {
     expect(confirmed.reference).toMatch(/^pay_Dpaupi_/);
 
     const account = getSandboxAccount();
-    expect(account.paymentMode).toBe("live");
-    expect(account.bookings.some((b) => b.id === confirmed.id)).toBe(true);
+    expect(account?.paymentMode).toBe("live");
+    expect(account?.bookings.some((b) => b.id === confirmed.id)).toBe(true);
+
+    signOutSandboxPlayer();
+    expect(getSandboxSignedInUser()).toBeNull();
+    expect(getSandboxAccount()).toBeNull();
   });
 
   it("applies ₹400 member pricing immediately after membership activation", () => {
+    signInSandboxPlayer({ name: "Elena Vance", email: "elena@company.com" });
     const tomorrow = addDays(indiaDate(), 1);
     const before = getSandboxAvailability(tomorrow);
     expect(before.slots[0]?.pricePaise).toBe(ACADEMY.courtPricePaise);

@@ -10,7 +10,6 @@ import type {
 import { addDays, isValidDate, slotStart } from "@/lib/academy/time";
 
 export const CLUB_EPOCH_DATE = "2026-04-01";
-export const CLUB_PLAYER_ID = "cust-aarav";
 
 export const CLUB_COURTS: AcademyCourt[] = [
   { id: "court-1", name: "Court 1", number: 1 },
@@ -47,12 +46,12 @@ interface SeedPlayerBlueprint {
 
 const PLAYER_BLUEPRINTS: SeedPlayerBlueprint[] = [
   {
-    id: CLUB_PLAYER_ID,
+    id: "cust-aarav",
     name: "Aarav Rawat",
     email: "aarav.rawat@example.com",
     phone: "+91 98110 22101",
     note: "Weekend evening regular on Court 1 & 2.",
-    weight: 0,
+    weight: 2,
   },
   {
     id: "cust-vikram",
@@ -449,7 +448,7 @@ function monthDemandMultiplier(date: string): {
 function buildWeightedPlayerPool(): SeedPlayerBlueprint[] {
   const weighted: SeedPlayerBlueprint[] = [];
   for (const player of PLAYER_BLUEPRINTS) {
-    if (player.id === CLUB_PLAYER_ID || player.weight <= 0) continue;
+    if (player.weight <= 0) continue;
     for (let i = 0; i < player.weight; i += 1) {
       weighted.push(player);
     }
@@ -597,63 +596,12 @@ export function generateDeterministicDay(
   const usedGroupNames = new Set<string>();
   const occupiedKeys = new Set<string>();
 
-  const threeDaysAgo = addDays(today, -3);
-  const tomorrow = addDays(today, 1);
-
   const reserveSlot = (courtId: string, hour: number, booking: AcademyBooking) => {
     const key = `${courtId}:${hour}`;
     if (occupiedKeys.has(key)) return;
     occupiedKeys.add(key);
     bookings.push(booking);
   };
-
-  // Pin Aarav Rawat's recent completed booking (-3d) & upcoming tomorrow booking (+1d)
-  if (date === threeDaysAgo) {
-    const start = slotStart(date, 21);
-    const end = slotStart(date, 22);
-    usedPlayerIds.add(CLUB_PLAYER_ID);
-    reserveSlot(CLUB_COURTS[2].id, 21, {
-      id: "DPA-PAST-901",
-      courtId: CLUB_COURTS[2].id,
-      courtName: CLUB_COURTS[2].name,
-      customerId: CLUB_PLAYER_ID,
-      customerName: "Aarav Rawat",
-      startsAt: start,
-      endsAt: end,
-      status: "completed",
-      paymentStatus: "paid",
-      amountPaise: ACADEMY.courtPricePaise,
-      refundedPaise: 0,
-      holdExpiresAt: null,
-      source: "online",
-      reference: "pay_DpaPast901",
-      reason: null,
-      createdAt: slotStart(date, 11),
-    });
-  }
-
-  if (date === tomorrow) {
-    const aaravTomorrowStart = slotStart(tomorrow, 19);
-    usedPlayerIds.add(CLUB_PLAYER_ID);
-    reserveSlot(CLUB_COURTS[1].id, 19, {
-      id: `DPA-${compactDate}-T4`,
-      courtId: CLUB_COURTS[1].id,
-      courtName: CLUB_COURTS[1].name,
-      customerId: CLUB_PLAYER_ID,
-      customerName: "Aarav Rawat",
-      startsAt: aaravTomorrowStart,
-      endsAt: slotStart(tomorrow, 20),
-      status: "confirmed",
-      paymentStatus: "paid",
-      amountPaise: ACADEMY.courtPricePaise,
-      refundedPaise: 0,
-      holdExpiresAt: null,
-      source: "online",
-      reference: "pay_DpaTmrw04",
-      reason: null,
-      createdAt: slotStart(today, 12),
-    });
-  }
 
   // Today maintenance block on Court 4 at 14:00 IST
   if (date === today) {

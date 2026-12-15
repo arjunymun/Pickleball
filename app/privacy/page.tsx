@@ -30,11 +30,10 @@ export default function PrivacyPage() {
           </p>
           <h2 className="academy-heading">Payments &amp; service providers</h2>
           <p>
-            Supabase supports sign-in and stores account and academy records.
-            Online checkout is currently unavailable. If you arrange payment
-            with staff, the academy records the amount, payment status and
-            reference needed to manage your booking. This website does not
-            collect card or bank-account details.
+            Razorpay processes online court and membership payments securely.
+            When staff record a walk-in or desk payment, the academy stores the
+            amount, payment status and reference needed to manage your booking.
+            This website does not store card or bank-account credentials.
           </p>
           <p>
             Google sign-in shares the identity information needed to create your
