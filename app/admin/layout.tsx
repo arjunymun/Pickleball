@@ -29,14 +29,22 @@ export default async function AdminLayout({
           <header className={styles.staffHeader}>
             <div className={styles.brand}>
               <AcademyBrand />
-              <span className={styles.frontDesk}>Front desk</span>
+              <span className={styles.frontDesk}>
+                <span className={styles.liveDot} aria-hidden="true" />
+                Front desk · 4 courts · IST
+              </span>
             </div>
             <div className={styles.staffIdentity}>
               <span>
                 {session.user.name}
                 <small>{session.user.role}</small>
               </span>
-              <Link href="/app">Account</Link>
+              <Link href="/book" className={styles.headerLink}>
+                Book court
+              </Link>
+              <Link href="/app" className={styles.headerLink}>
+                Account
+              </Link>
             </div>
           </header>
           <StaffNavigation />
@@ -63,14 +71,22 @@ export default async function AdminLayout({
           <header className={styles.staffHeader}>
             <div className={styles.brand}>
               <AcademyBrand />
-              <span className={styles.frontDesk}>Front desk</span>
+              <span className={styles.frontDesk}>
+                <span className={styles.liveDot} aria-hidden="true" />
+                Front desk · 4 courts · IST
+              </span>
             </div>
             <div className={styles.staffIdentity}>
               <span>
                 Arjun Yadav
                 <small>owner</small>
               </span>
-              <Link href="/app">Account</Link>
+              <Link href="/book" className={styles.headerLink}>
+                Book court
+              </Link>
+              <Link href="/app" className={styles.headerLink}>
+                Account
+              </Link>
             </div>
           </header>
           <StaffNavigation />

@@ -8,6 +8,8 @@ import {
   getSandboxAnalytics,
   getSandboxAvailability,
   getSandboxCourtIdByNumber,
+  getSandboxCustomerBookingCounts,
+  getSandboxCustomers,
   getSandboxReconciliation,
   getSandboxSchedule,
   resetSandbox,
@@ -31,6 +33,18 @@ describe("interactive recruiter sandbox store", () => {
     const schedule = getSandboxSchedule(today);
     expect(schedule.bookings.length).toBeGreaterThan(0);
     expect(schedule.blocks.length).toBeGreaterThanOrEqual(1);
+
+    // Ensure diverse non-repetitive daily players and rich 24-player club roster
+    const { customers } = getSandboxCustomers();
+    expect(customers.length).toBeGreaterThanOrEqual(24);
+    const activeMembers = customers.filter((c) => c.membership?.status === "active");
+    expect(activeMembers.length).toBeGreaterThanOrEqual(7);
+
+    const todayNames = schedule.bookings.map((b) => b.customerName);
+    expect(new Set(todayNames).size).toBe(todayNames.length);
+
+    const counts = getSandboxCustomerBookingCounts();
+    expect(Object.keys(counts).length).toBeGreaterThanOrEqual(10);
   });
 
   it("creates a 10-minute hold, prevents double-booking overlap, and confirms payment", () => {

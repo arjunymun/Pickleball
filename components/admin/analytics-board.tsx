@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, ExternalLink, Sparkles } from "lucide-react";
+import { Check, Copy, ExternalLink, Sparkles, Star } from "lucide-react";
 import {
   answerOperatorQuestion,
   buildWhatsAppHref,
@@ -31,11 +31,16 @@ export function AnalyticsBoard({
   );
   const [editedDrafts, setEditedDrafts] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [targetFillPct, setTargetFillPct] = useState<20 | 35 | 50>(35);
 
   const maxDailyRevenue = Math.max(
     1,
     ...payload.dailyTrends.map((d) => d.netRevenuePaise),
   );
+  const simulatedHours = Math.round(
+    (payload.summary.offPeakOpenCourtHours * targetFillPct) / 100,
+  );
+  const simulatedRevenuePaise = simulatedHours * 50_000;
 
   function askQuestion(nextQuestion: string) {
     setQuestion(nextQuestion);
@@ -78,8 +83,16 @@ export function AnalyticsBoard({
             available court-hours
           </span>
         </article>
-        <article className={styles.kpiCard}>
-          <span className={styles.kpiLabel}>Active paid members</span>
+        <article className={`${styles.kpiCard} ${styles.kpiCardVip}`}>
+          <span className={styles.kpiLabel}>
+            <Star
+              size={12}
+              fill="currentColor"
+              style={{ verticalAlign: "-1px", marginRight: 5, color: "#c78b0e" }}
+              aria-hidden="true"
+            />
+            Active paid members
+          </span>
           <strong className={styles.kpiValue}>
             {payload.membershipHealth.activePaidMembers}
           </strong>
@@ -210,6 +223,35 @@ export function AnalyticsBoard({
             );
           })}
         </div>
+        <div className={styles.simulatorBar}>
+          <div className={styles.simulatorCopy}>
+            <strong>
+              Off-Peak Opportunity: +{formatMoney(simulatedRevenuePaise)}{" "}
+              projected
+            </strong>
+            <span>
+              Filling {targetFillPct}% of {payload.summary.offPeakOpenCourtHours}{" "}
+              quiet court-hours ({simulatedHours} bookings @ ₹500/hr)
+            </span>
+          </div>
+          <div
+            className={styles.windowGroup}
+            role="group"
+            aria-label="Target off-peak fill rate"
+          >
+            {([20, 35, 50] as const).map((pct) => (
+              <button
+                key={pct}
+                type="button"
+                className={styles.windowButton}
+                aria-pressed={targetFillPct === pct}
+                onClick={() => setTargetFillPct(pct)}
+              >
+                {pct}% fill
+              </button>
+            ))}
+          </div>
+        </div>
       </section>
 
       <div className={styles.twoCol}>
@@ -294,6 +336,63 @@ export function AnalyticsBoard({
           </div>
         </section>
       </div>
+
+      <section className={styles.panel} aria-labelledby="vip-leaderboard-heading">
+        <div className={styles.panelHeader}>
+          <div>
+            <h2 id="vip-leaderboard-heading">
+              Top VIP &amp; Frequent Players
+            </h2>
+            <p>
+              Most active court players in the {payload.windowDays}-day window
+              — starred for priority front-desk recognition.
+            </p>
+          </div>
+        </div>
+        <div className={styles.leaderboard}>
+          {payload.topPlayers.length === 0 ? (
+            <p className={styles.trustNote}>
+              No settled player bookings recorded in this window.
+            </p>
+          ) : (
+            payload.topPlayers.map((player) => {
+              const isVip = player.tier !== "player";
+              return (
+                <div
+                  key={player.key}
+                  className={`${styles.leaderRow} ${isVip ? styles.leaderRowVip : ""}`}
+                >
+                  <div className={styles.leaderIdentity}>
+                    <strong>
+                      {isVip ? (
+                        <Star
+                          size={14}
+                          fill="currentColor"
+                          style={{ color: "#c78b0e" }}
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      {player.name}
+                    </strong>
+                    {player.tier === "vip_member" ? (
+                      <span className={styles.leaderTierBadge}>VIP Member</span>
+                    ) : player.tier === "vip_regular" ? (
+                      <span className={styles.leaderTierBadge}>
+                        VIP Regular
+                      </span>
+                    ) : null}
+                  </div>
+                  <span className={styles.leaderStats}>
+                    {player.bookingCount}{" "}
+                    {player.bookingCount === 1 ? "session" : "sessions"} ·{" "}
+                    {formatMoney(player.revenuePaise)}
+                  </span>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </section>
 
       <section className={styles.panel} aria-labelledby="automation-heading">
         <div className={styles.panelHeader}>

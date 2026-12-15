@@ -53,4 +53,21 @@ describe("staff day timeline", () => {
     const elapsed = render({}, false, Date.parse(slotStart(date, 7)));
     expect(elapsed).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Add reservation on Court 1 at 6:00[^>]*>/);
   });
+  it("highlights VIP members and regulars with VIP badges", () => {
+    const html = renderToStaticMarkup(
+      <CourtTimeline
+        payload={{ ...payload, bookings: [booking("confirmed")] }}
+        date={date}
+        courts={courts}
+        locked={false}
+        now={now}
+        vipTiers={{ "test-player": "vip_member" }}
+        onBooking={() => undefined}
+        onBlock={() => undefined}
+        onOpen={() => undefined}
+      />,
+    );
+    expect(html).toContain("Player Test");
+    expect(html).toContain("VIP Member");
+  });
 });

@@ -49,6 +49,16 @@ export interface CourtPerformanceItem {
   revenuePaise: number;
 }
 
+export type PlayerVipTier = "vip_member" | "vip_regular" | "player";
+
+export interface TopPlayerItem {
+  key: string;
+  name: string;
+  bookingCount: number;
+  revenuePaise: number;
+  tier: PlayerVipTier;
+}
+
 export interface MembershipHealthSummary {
   totalCustomers: number;
   activePaidMembers: number;
@@ -100,11 +110,13 @@ export interface AdminAnalyticsPayload {
     avgRevenuePerOccupiedHourPaise: number;
     directSharePct: number;
     aggregatorSharePct: number;
+    offPeakOpenCourtHours: number;
   };
   dailyTrends: DailyTrendPoint[];
   hourlyHeatmap: HourlyUtilizationBucket[];
   sourceMix: SourceBreakdownItem[];
   courtPerformance: CourtPerformanceItem[];
+  topPlayers: TopPlayerItem[];
   membershipHealth: MembershipHealthSummary;
   automationDrafts: AutomationDraft[];
 }
@@ -212,6 +224,16 @@ export function computeAcademyAnalytics(input: {
     string,
     { name: string; count: number; totalPaise: number; customer?: AcademyCustomer }
   >();
+  const playerAggregates = new Map<
+    string,
+    {
+      key: string;
+      name: string;
+      bookingCount: number;
+      revenuePaise: number;
+      isMember: boolean;
+    }
+  >();
   const customerById = new Map(customers.map((c) => [c.id, c]));
 
   let totalBookings = 0;
@@ -313,6 +335,20 @@ export function computeAcademyAnalytics(input: {
         const memberActive = linkedCustomer
           ? isActivePaidMember(linkedCustomer, endDate)
           : false;
+        const playerKey =
+          booking.customerId ?? booking.customerName.trim().toLowerCase();
+        const existingPlayer = playerAggregates.get(playerKey) ?? {
+          key: playerKey,
+          name: linkedCustomer?.name ?? booking.customerName,
+          bookingCount: 0,
+          revenuePaise: 0,
+          isMember: memberActive,
+        };
+        existingPlayer.bookingCount += 1;
+        existingPlayer.revenuePaise += netBookingPaise;
+        existingPlayer.isMember = existingPlayer.isMember || memberActive;
+        playerAggregates.set(playerKey, existingPlayer);
+
         if (!memberActive && booking.source !== "individual_play") {
           const key = booking.customerId ?? booking.customerName.trim().toLowerCase();
           const current = nonMemberBookingsByName.get(key) ?? {
@@ -393,6 +429,26 @@ export function computeAcademyAnalytics(input: {
     }))
     .sort((a, b) => a.courtName.localeCompare(b.courtName));
 
+  const topPlayers: TopPlayerItem[] = Array.from(playerAggregates.values())
+    .sort(
+      (a, b) =>
+        b.bookingCount - a.bookingCount ||
+        b.revenuePaise - a.revenuePaise ||
+        a.name.localeCompare(b.name),
+    )
+    .slice(0, 6)
+    .map((entry) => ({
+      key: entry.key,
+      name: entry.name,
+      bookingCount: entry.bookingCount,
+      revenuePaise: entry.revenuePaise,
+      tier: entry.isMember
+        ? "vip_member"
+        : entry.bookingCount >= 4
+          ? "vip_regular"
+          : "player",
+    }));
+
   // Membership health
   const idleThresholdDate = addDays(endDate, -5);
   const renewalThresholdDate = addDays(endDate, 5);
@@ -453,14 +509,15 @@ export function computeAcademyAnalytics(input: {
   const offPeakBuckets = hourlyHeatmap.filter(
     (b) => b.band === "off_peak" && b.capacityCourtHours > 0,
   );
+  const offPeakOpenCourtHours = offPeakBuckets.reduce(
+    (sum, b) => sum + Math.max(0, b.capacityCourtHours - b.occupiedCourtHours),
+    0,
+  );
   if (offPeakBuckets.length > 0) {
     const sortedWeakest = offPeakBuckets
       .slice()
       .sort((a, b) => a.utilizationPct - b.utilizationPct || a.hour - b.hour);
-    const openSlots = offPeakBuckets.reduce(
-      (sum, b) => sum + Math.max(0, b.capacityCourtHours - b.occupiedCourtHours),
-      0,
-    );
+    const openSlots = offPeakOpenCourtHours;
     const recoverableSlots = Math.max(1, Math.round(openSlots * 0.25));
     const recoverablePaise = recoverableSlots * ACADEMY.courtPricePaise;
     const sampleHours = sortedWeakest
@@ -601,11 +658,13 @@ export function computeAcademyAnalytics(input: {
           : 0,
       directSharePct: roundPct(directCount, activeBookings),
       aggregatorSharePct: roundPct(aggregatorCount, activeBookings),
+      offPeakOpenCourtHours,
     },
     dailyTrends,
     hourlyHeatmap,
     sourceMix,
     courtPerformance,
+    topPlayers,
     membershipHealth,
     automationDrafts,
   };

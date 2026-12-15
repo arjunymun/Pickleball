@@ -58,6 +58,93 @@
   box-shadow: 0 6px 18px rgba(22, 54, 91, 0.05);
 }
 
+.kpiCardVip {
+  background: linear-gradient(160deg, #fffdf6 0%, #fdf6e2 100%);
+  border-color: #e6cc82;
+}
+
+.simulatorBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 18px;
+  border-radius: 10px;
+  background: #f5f9ff;
+  border: 1px solid #cde0f5;
+}
+
+.simulatorCopy {
+  display: grid;
+  gap: 3px;
+}
+
+.simulatorCopy strong {
+  font-size: 16px;
+  color: #113a6c;
+}
+
+.simulatorCopy span {
+  font-size: 13px;
+  color: #4f647d;
+}
+
+.leaderboard {
+  display: grid;
+  gap: 10px;
+}
+
+.leaderRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #dce5ef;
+  background: #fbfdff;
+}
+
+.leaderRowVip {
+  background: linear-gradient(155deg, #fffdf5 0%, #fcf2d4 100%);
+  border-color: #e6cb7a;
+}
+
+.leaderIdentity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.leaderIdentity strong {
+  font-size: 14px;
+  color: #123359;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.leaderTierBadge {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: #f7e4a3;
+  color: #6b4704;
+}
+
+.leaderStats {
+  font-size: 13px;
+  font-weight: 650;
+  color: #364e6b;
+  font-variant-numeric: tabular-nums;
+}
+
 .kpiLabel {
   font-size: 12px;
   font-weight: 700;

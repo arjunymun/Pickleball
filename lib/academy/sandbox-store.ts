@@ -26,14 +26,9 @@ import type {
   AdminReconciliationPayload,
   ReconciliationResult,
 } from "@/lib/academy/reconciliation-types";
-import {
-  parseSandboxRole,
-  SANDBOX_COOKIE_NAME,
-  type SandboxRole,
-} from "@/lib/academy/sandbox-cookie";
 import { addDays, indiaDate, slotStart } from "@/lib/academy/time";
 
-const STORAGE_KEY = "doon-academy-club-v3";
+const STORAGE_KEY = "doon-academy-club-v4";
 const DEMO_PLAYER_ID = "cust-aarav";
 
 export interface SandboxState {
@@ -58,6 +53,13 @@ const DEMO_COURTS: AcademyCourt[] = [
   { id: "court-4", name: "Court 4", number: 4 },
 ];
 
+const GROUP_LABELS = [
+  "Rajpur Doubles Crew",
+  "Doon Morning Club",
+  "Mussoorie Road Mixed",
+  "Jakhan Rally Group",
+];
+
 const listeners = new Set<() => void>();
 let memoryState: SandboxState | null = null;
 let storeRevision = 0;
@@ -67,45 +69,11 @@ function emitChange() {
   for (const listener of listeners) listener();
 }
 
-function readCookieRaw(name: string): string | null {
-  if (typeof document === "undefined") return null;
-  const prefix = `${name}=`;
-  for (const part of document.cookie.split(";")) {
-    const trimmed = part.trim();
-    if (trimmed.startsWith(prefix)) {
-      return decodeURIComponent(trimmed.slice(prefix.length));
-    }
-  }
-  return null;
-}
-
-function writeRoleCookie(role: SandboxRole | null) {
-  if (typeof document === "undefined") return;
-  if (role === null) {
-    document.cookie = `${SANDBOX_COOKIE_NAME}=; Path=/; Max-Age=0; SameSite=Lax`;
-  } else {
-    document.cookie = `${SANDBOX_COOKIE_NAME}=${encodeURIComponent(role)}; Path=/; Max-Age=86400; SameSite=Lax`;
-  }
-}
-
-export function getSandboxRoleClient(): SandboxRole | null {
-  if (typeof document === "undefined") return null;
-  return parseSandboxRole(readCookieRaw(SANDBOX_COOKIE_NAME));
-}
-
 export function subscribeSandbox(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
-}
-
-export function useSandboxRole(): SandboxRole | null {
-  return useSyncExternalStore(
-    subscribeSandbox,
-    getSandboxRoleClient,
-    () => null,
-  );
 }
 
 export function useSandboxVersion(): number {
@@ -138,7 +106,7 @@ function createSeedState(today = indiaDate()): SandboxState {
       name: "Vikram Thapa",
       email: "vikram.thapa@example.com",
       phone: "+91 98110 22106",
-      note: "Evening floodlights regular.",
+      note: "Early morning singles & floodlight doubles.",
       membership: {
         id: "mem-vikram",
         customerId: "cust-vikram",
@@ -164,6 +132,36 @@ function createSeedState(today = indiaDate()): SandboxState {
       ],
     },
     {
+      id: "cust-priya",
+      name: "Priya Sharma",
+      email: "priya.sharma@example.com",
+      phone: "+91 98102 44110",
+      note: "Brings her own paddles; prefers Court 1 at 7 AM.",
+      membership: {
+        id: "mem-priya",
+        customerId: "cust-priya",
+        status: "active",
+        currentPeriodStart: addDays(today, -9),
+        paidThrough: addDays(today, 21),
+        cancelAtPeriodEnd: false,
+        subscriptionId: "sub_DpaPriya02",
+      },
+      attendance: [
+        {
+          id: "att-p-1",
+          customerId: "cust-priya",
+          date: today,
+          checkedInAt: slotStart(today, 8),
+        },
+        {
+          id: "att-p-2",
+          customerId: "cust-priya",
+          date: yesterday,
+          checkedInAt: slotStart(yesterday, 8),
+        },
+      ],
+    },
+    {
       id: "cust-meera",
       name: "Meera Negi",
       email: "meera.negi@example.com",
@@ -176,7 +174,7 @@ function createSeedState(today = indiaDate()): SandboxState {
         currentPeriodStart: addDays(today, -20),
         paidThrough: addDays(today, 10),
         cancelAtPeriodEnd: false,
-        subscriptionId: "sub_DpaMeera02",
+        subscriptionId: "sub_DpaMeera03",
       },
       attendance: [
         {
@@ -200,7 +198,7 @@ function createSeedState(today = indiaDate()): SandboxState {
         currentPeriodStart: addDays(today, -27),
         paidThrough: addDays(today, 3),
         cancelAtPeriodEnd: true,
-        subscriptionId: "sub_DpaKabir03",
+        subscriptionId: "sub_DpaKabir04",
       },
       attendance: [
         {
@@ -212,11 +210,83 @@ function createSeedState(today = indiaDate()): SandboxState {
       ],
     },
     {
+      id: "cust-harpreet",
+      name: "Harpreet Singh",
+      email: "harpreet.singh@example.com",
+      phone: "+91 98188 55209",
+      note: "Plays evening sessions with corporate doubles crew.",
+      membership: {
+        id: "mem-harpreet",
+        customerId: "cust-harpreet",
+        status: "active",
+        currentPeriodStart: addDays(today, -15),
+        paidThrough: addDays(today, 15),
+        cancelAtPeriodEnd: false,
+        subscriptionId: "sub_DpaHarpreet05",
+      },
+      attendance: [
+        {
+          id: "att-h-1",
+          customerId: "cust-harpreet",
+          date: yesterday,
+          checkedInAt: slotStart(yesterday, 19),
+        },
+      ],
+    },
+    {
+      id: "cust-devika",
+      name: "Devika Kulkarni",
+      email: "devika.kulkarni@example.com",
+      phone: "+91 98201 77412",
+      note: "Morning drill partner with Priya; pays via UPI.",
+      membership: {
+        id: "mem-devika",
+        customerId: "cust-devika",
+        status: "active",
+        currentPeriodStart: addDays(today, -7),
+        paidThrough: addDays(today, 23),
+        cancelAtPeriodEnd: false,
+        subscriptionId: "sub_DpaDevika06",
+      },
+      attendance: [
+        {
+          id: "att-d-1",
+          customerId: "cust-devika",
+          date: twoDaysAgo,
+          checkedInAt: slotStart(twoDaysAgo, 7),
+        },
+      ],
+    },
+    {
+      id: "cust-siddharth",
+      name: "Siddharth Malhotra",
+      email: "siddharth.m@example.com",
+      phone: "+91 98104 33815",
+      note: "Coach-led individual play + evening courts.",
+      membership: {
+        id: "mem-siddharth",
+        customerId: "cust-siddharth",
+        status: "active",
+        currentPeriodStart: addDays(today, -11),
+        paidThrough: addDays(today, 19),
+        cancelAtPeriodEnd: false,
+        subscriptionId: "sub_DpaSid07",
+      },
+      attendance: [
+        {
+          id: "att-s-1",
+          customerId: "cust-siddharth",
+          date: today,
+          checkedInAt: slotStart(today, 18),
+        },
+      ],
+    },
+    {
       id: "cust-rohan",
       name: "Rohan Joshi",
       email: "rohan.joshi@example.com",
       phone: "+91 98110 22104",
-      note: "Books 3–4 times a week with doubles crew — strong membership candidate.",
+      note: "Books 3–4 times a week with his doubles crew — strong membership candidate.",
       membership: null,
       attendance: [],
     },
@@ -225,37 +295,167 @@ function createSeedState(today = indiaDate()): SandboxState {
       name: "Ananya Chauhan",
       email: "ananya.chauhan@example.com",
       phone: "+91 98110 22105",
-      note: "Books via Playo and website.",
+      note: "Frequent Playo & direct player — good candidate for monthly plan.",
+      membership: null,
+      attendance: [],
+    },
+    {
+      id: "cust-zoya",
+      name: "Zoya Khan",
+      email: "zoya.khan@example.com",
+      phone: "+91 98111 60921",
+      note: "Plays late-evening matches 3x/week.",
+      membership: null,
+      attendance: [],
+    },
+    {
+      id: "cust-neha",
+      name: "Neha Verma",
+      email: "neha.verma@example.com",
+      phone: "+91 98114 31208",
+      note: "Prefers Court 2 away from the street light.",
+      membership: null,
+      attendance: [],
+    },
+    {
+      id: "cust-ishaan",
+      name: "Ishaan Nair",
+      email: "ishaan.nair@example.com",
+      phone: "+91 98450 88219",
+      note: null,
+      membership: null,
+      attendance: [],
+    },
+    {
+      id: "cust-tanvi",
+      name: "Tanvi Deshmukh",
+      email: "tanvi.deshmukh@example.com",
+      phone: "+91 98221 19034",
+      note: "Needs paddle rental on walk-ins.",
+      membership: null,
+      attendance: [],
+    },
+    {
+      id: "cust-nikhil",
+      name: "Nikhil Bansal",
+      email: "nikhil.bansal@example.com",
+      phone: "+91 98119 47260",
+      note: null,
+      membership: null,
+      attendance: [],
+    },
+    {
+      id: "cust-riya",
+      name: "Riya Sengupta",
+      email: "riya.sengupta@example.com",
+      phone: "+91 98301 51904",
+      note: null,
+      membership: null,
+      attendance: [],
+    },
+    {
+      id: "cust-aditya",
+      name: "Aditya Pant",
+      email: "aditya.pant@example.com",
+      phone: "+91 98370 42117",
+      note: "Local tournament seed.",
+      membership: null,
+      attendance: [],
+    },
+    {
+      id: "cust-simran",
+      name: "Simran Kaur",
+      email: "simran.kaur@example.com",
+      phone: "+91 98150 66302",
+      note: null,
+      membership: null,
+      attendance: [],
+    },
+    {
+      id: "cust-karan",
+      name: "Karan Mehra",
+      email: "karan.mehra@example.com",
+      phone: "+91 98112 73840",
+      note: null,
+      membership: null,
+      attendance: [],
+    },
+    {
+      id: "cust-diya",
+      name: "Diya Chatterjee",
+      email: "diya.chatterjee@example.com",
+      phone: "+91 98310 89415",
+      note: null,
+      membership: null,
+      attendance: [],
+    },
+    {
+      id: "cust-pranav",
+      name: "Pranav Iyer",
+      email: "pranav.iyer@example.com",
+      phone: "+91 98400 12987",
+      note: null,
+      membership: null,
+      attendance: [],
+    },
+    {
+      id: "cust-aisha",
+      name: "Aisha Siddiqui",
+      email: "aisha.siddiqui@example.com",
+      phone: "+91 98117 95403",
+      note: null,
+      membership: null,
+      attendance: [],
+    },
+    {
+      id: "cust-varun",
+      name: "Varun Kapoor",
+      email: "varun.kapoor@example.com",
+      phone: "+91 98109 64231",
+      note: null,
+      membership: null,
+      attendance: [],
+    },
+    {
+      id: "cust-shreya",
+      name: "Shreya Rawat",
+      email: "shreya.rawat@example.com",
+      phone: "+91 98371 20598",
+      note: null,
       membership: null,
       attendance: [],
     },
   ];
 
-  const pattern: Array<{
+  // 16 distinct time/court slots per day across varied hours & sources
+  const slotBlueprints: Array<{
     hour: number;
     courtIndex: number;
     source: BookingSource;
-    customerIndex: number;
-    memberRate?: boolean;
+    groupSlot?: boolean;
   }> = [
-    { hour: 6, courtIndex: 0, source: "online", customerIndex: 1, memberRate: true },
-    { hour: 7, courtIndex: 0, source: "online", customerIndex: 1, memberRate: true },
-    { hour: 7, courtIndex: 1, source: "playo", customerIndex: 5 },
-    { hour: 8, courtIndex: 1, source: "online", customerIndex: 4 },
-    { hour: 8, courtIndex: 2, source: "walk_in", customerIndex: 5 },
-    { hour: 9, courtIndex: 2, source: "phone", customerIndex: 4 },
-    { hour: 16, courtIndex: 0, source: "hudle", customerIndex: 5 },
-    { hour: 17, courtIndex: 1, source: "online", customerIndex: 4 },
-    { hour: 18, courtIndex: 0, source: "online", customerIndex: 1, memberRate: true },
-    { hour: 18, courtIndex: 1, source: "playo", customerIndex: 5 },
-    { hour: 18, courtIndex: 2, source: "district", customerIndex: 4 },
-    { hour: 19, courtIndex: 0, source: "online", customerIndex: 4 },
-    { hour: 19, courtIndex: 1, source: "online", customerIndex: 1, memberRate: true },
-    { hour: 19, courtIndex: 2, source: "playo", customerIndex: 5 },
-    { hour: 20, courtIndex: 0, source: "online", customerIndex: 1, memberRate: true },
-    { hour: 20, courtIndex: 1, source: "hudle", customerIndex: 5 },
-    { hour: 21, courtIndex: 2, source: "phone", customerIndex: 4 },
+    { hour: 6, courtIndex: 0, source: "online" },
+    { hour: 7, courtIndex: 0, source: "online" },
+    { hour: 7, courtIndex: 1, source: "playo" },
+    { hour: 8, courtIndex: 1, source: "online" },
+    { hour: 8, courtIndex: 2, source: "walk_in", groupSlot: true },
+    { hour: 9, courtIndex: 2, source: "phone" },
+    { hour: 11, courtIndex: 0, source: "hudle" },
+    { hour: 16, courtIndex: 1, source: "online" },
+    { hour: 17, courtIndex: 0, source: "online" },
+    { hour: 17, courtIndex: 2, source: "walk_in" },
+    { hour: 18, courtIndex: 0, source: "online" },
+    { hour: 18, courtIndex: 1, source: "playo" },
+    { hour: 18, courtIndex: 2, source: "district", groupSlot: true },
+    { hour: 19, courtIndex: 0, source: "online" },
+    { hour: 19, courtIndex: 1, source: "online" },
+    { hour: 20, courtIndex: 0, source: "online" },
+    { hour: 20, courtIndex: 1, source: "hudle" },
+    { hour: 21, courtIndex: 2, source: "phone" },
   ];
+
+  // Pool of distinct non-Aarav players ordered so consecutive slots never repeat a name
+  const playerPool = customers.slice(1); // 23 distinct players
 
   const bookings: AcademyBooking[] = [];
   const blocks: AcademyBlock[] = [
@@ -281,33 +481,59 @@ function createSeedState(today = indiaDate()): SandboxState {
     const weekday = new Date(`${date}T12:00:00+05:30`).getDay();
     const isWeekend = weekday === 0 || weekday === 6;
 
-    pattern.forEach((slot, idx) => {
-      // Keep today's evening Court 3 & 4 open so visitors always have prime slots to book
+    // Track used customer indices per day so no name repeats on the same day
+    const usedToday = new Set<string>();
+
+    slotBlueprints.forEach((slot, idx) => {
+      // Keep today's Court 3 & 4 evening slots open so visitors always have open courts to book
       if (offset === 0 && slot.courtIndex >= 2 && slot.hour >= 18) return;
-      if (!isWeekend && (idx + offset) % 4 === 0 && slot.hour < 18) return;
+      if (!isWeekend && (idx + offset) % 5 === 0 && slot.hour < 17) return;
 
       const court = DEMO_COURTS[slot.courtIndex];
-      const customer = customers[slot.customerIndex];
-      const amountPaise = slot.memberRate
+      const useGroupName =
+        Boolean(slot.groupSlot) && (offset + idx) % 2 === 0;
+      const poolIndex = (idx * 3 + offset * 5) % playerPool.length;
+      let customer = playerPool[poolIndex];
+
+      // Guarantee no duplicate customer on the same day
+      for (let step = 0; step < playerPool.length; step += 1) {
+        const candidate = playerPool[(poolIndex + step) % playerPool.length];
+        if (!usedToday.has(candidate.id)) {
+          customer = candidate;
+          usedToday.add(candidate.id);
+          break;
+        }
+      }
+
+      const memberRate = customer.membership?.status === "active";
+      const amountPaise = memberRate
         ? ACADEMY.memberCourtPricePaise
         : ACADEMY.courtPricePaise;
-      const isNoShow = offset === 1 && idx === 6;
-      const isCancelled = offset === 2 && idx === 5;
+      const isNoShow = offset === 1 && idx === 5;
+      const isCancelled = offset === 2 && idx === 4;
+      const isCheckedInToday =
+        offset === 0 && (slot.hour === 17 || slot.hour === 18);
       const status: AcademyBooking["status"] = isCancelled
         ? "cancelled"
         : isNoShow
           ? "no_show"
-          : offset === 0 && slot.hour >= 17
-            ? "confirmed"
-            : "completed";
+          : isCheckedInToday
+            ? "checked_in"
+            : offset === 0 && slot.hour >= 19
+              ? "confirmed"
+              : "completed";
       const refundedPaise = isCancelled ? amountPaise : 0;
+
+      const displayName = useGroupName
+        ? GROUP_LABELS[(offset + idx) % GROUP_LABELS.length]
+        : customer.name;
 
       bookings.push({
         id: `DPA-${date.replaceAll("-", "")}-${String(idx + 1).padStart(2, "0")}`,
         courtId: court.id,
         courtName: court.name,
-        customerId: customer.id,
-        customerName: customer.name,
+        customerId: useGroupName ? null : customer.id,
+        customerName: displayName,
         startsAt: slotStart(date, slot.hour),
         endsAt: slotStart(date, slot.hour + 1),
         status,
@@ -336,48 +562,67 @@ function createSeedState(today = indiaDate()): SandboxState {
     });
   }
 
-  // Give Aarav one completed past booking & one upcoming confirmed booking tomorrow
-  bookings.push(
-    {
-      id: "DPA-PAST-901",
-      courtId: DEMO_COURTS[2].id,
-      courtName: DEMO_COURTS[2].name,
-      customerId: DEMO_PLAYER_ID,
-      customerName: "Aarav Rawat",
-      startsAt: slotStart(threeDaysAgo, 20),
-      endsAt: slotStart(threeDaysAgo, 21),
-      status: "completed",
-      paymentStatus: "paid",
-      amountPaise: ACADEMY.courtPricePaise,
-      refundedPaise: 0,
-      holdExpiresAt: null,
-      source: "online",
-      reference: "pay_DpaPast901",
-      reason: null,
-      createdAt: slotStart(threeDaysAgo, 11),
-    },
-    {
-      id: "DPA-NEXT-902",
-      courtId: DEMO_COURTS[1].id,
-      courtName: DEMO_COURTS[1].name,
-      customerId: DEMO_PLAYER_ID,
-      customerName: "Aarav Rawat",
-      startsAt: slotStart(tomorrow, 19),
-      endsAt: slotStart(tomorrow, 20),
+  // Ensure tomorrow also looks realistic on the schedule board while leaving Courts 3 & 4 open
+  const tomorrowSlots: Array<{
+    hour: number;
+    courtIndex: number;
+    customerId: string;
+    source: BookingSource;
+  }> = [
+    { hour: 7, courtIndex: 0, customerId: "cust-vikram", source: "online" },
+    { hour: 8, courtIndex: 1, customerId: "cust-priya", source: "online" },
+    { hour: 18, courtIndex: 0, customerId: "cust-harpreet", source: "online" },
+    { hour: 19, courtIndex: 1, customerId: DEMO_PLAYER_ID, source: "online" },
+    { hour: 20, courtIndex: 0, customerId: "cust-rohan", source: "playo" },
+  ];
+  tomorrowSlots.forEach((slot, idx) => {
+    const customer = customers.find((c) => c.id === slot.customerId)!;
+    const isMember = customer.membership?.status === "active";
+    bookings.push({
+      id: `DPA-${tomorrow.replaceAll("-", "")}-T${idx + 1}`,
+      courtId: DEMO_COURTS[slot.courtIndex].id,
+      courtName: DEMO_COURTS[slot.courtIndex].name,
+      customerId: customer.id,
+      customerName: customer.name,
+      startsAt: slotStart(tomorrow, slot.hour),
+      endsAt: slotStart(tomorrow, slot.hour + 1),
       status: "confirmed",
-      paymentStatus: "paid",
-      amountPaise: ACADEMY.courtPricePaise,
+      paymentStatus: slot.source === "online" ? "paid" : "external",
+      amountPaise: isMember
+        ? ACADEMY.memberCourtPricePaise
+        : ACADEMY.courtPricePaise,
       refundedPaise: 0,
       holdExpiresAt: null,
-      source: "online",
-      reference: "pay_DpaNext902",
+      source: slot.source,
+      reference:
+        slot.source === "playo" ? `PLAYO-${2080 + idx}` : `pay_DpaTmrw${idx}`,
       reason: null,
-      createdAt: slotStart(today, 9),
-    },
-  );
+      createdAt: slotStart(today, 9 + idx),
+    });
+  });
+
+  // Give Aarav one completed past booking 3 days ago as well
+  bookings.push({
+    id: "DPA-PAST-901",
+    courtId: DEMO_COURTS[2].id,
+    courtName: DEMO_COURTS[2].name,
+    customerId: DEMO_PLAYER_ID,
+    customerName: "Aarav Rawat",
+    startsAt: slotStart(threeDaysAgo, 21),
+    endsAt: slotStart(threeDaysAgo, 22),
+    status: "completed",
+    paymentStatus: "paid",
+    amountPaise: ACADEMY.courtPricePaise,
+    refundedPaise: 0,
+    holdExpiresAt: null,
+    source: "online",
+    reference: "pay_DpaPast901",
+    reason: null,
+    createdAt: slotStart(threeDaysAgo, 11),
+  });
 
   return {
-    version: 3,
+    version: 4,
     anchorDate: today,
     courts: DEMO_COURTS,
     customers,
@@ -388,19 +633,19 @@ function createSeedState(today = indiaDate()): SandboxState {
         {
           id: "att_DpaOrder01",
           kind: "court",
-          bookingId: "DPA-NEXT-902",
+          bookingId: `DPA-${tomorrow.replaceAll("-", "")}-T4`,
           customerName: "Aarav Rawat",
           amountPaise: ACADEMY.courtPricePaise,
           providerId: "order_Dpa7721",
           status: "reconcile",
-          createdAt: slotStart(today, 9),
+          createdAt: slotStart(today, 12),
           lastCheckedAt: null,
         },
       ],
       refunds: [
         {
           id: "ref_Dpa01",
-          bookingId: `DPA-${twoDaysAgo.replaceAll("-", "")}-06`,
+          bookingId: `DPA-${twoDaysAgo.replaceAll("-", "")}-05`,
           customerName: "Ananya Chauhan",
           paymentId: "pay_Dpa6610",
           providerRefundId: null,
@@ -429,7 +674,7 @@ function readState(): SandboxState {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as SandboxState;
-      if (parsed && parsed.version === 3 && parsed.anchorDate === today) {
+      if (parsed && parsed.version === 4 && parsed.anchorDate === today) {
         memoryState = parsed;
         return parsed;
       }
@@ -456,22 +701,6 @@ function saveState(next: SandboxState) {
       // Ignore storage quota errors
     }
   }
-  emitChange();
-}
-
-export function activateSandbox(role: SandboxRole) {
-  writeRoleCookie(role);
-  readState();
-  emitChange();
-}
-
-export function switchSandboxRole(role: SandboxRole) {
-  writeRoleCookie(role);
-  emitChange();
-}
-
-export function exitSandbox() {
-  writeRoleCookie(null);
   emitChange();
 }
 
@@ -767,6 +996,25 @@ export function getSandboxSchedule(date: string): AdminSchedulePayload {
 export function getSandboxCustomers(): AdminCustomersPayload {
   const state = readState();
   return { customers: state.customers };
+}
+
+export function getSandboxCustomerBookingCounts(): Record<
+  string,
+  { count: number; spentPaise: number }
+> {
+  const state = expireStaleHolds(readState());
+  const counts: Record<string, { count: number; spentPaise: number }> = {};
+  for (const booking of state.bookings) {
+    if (!booking.customerId) continue;
+    if (!["confirmed", "checked_in", "completed", "no_show"].includes(booking.status)) {
+      continue;
+    }
+    const existing = counts[booking.customerId] ?? { count: 0, spentPaise: 0 };
+    existing.count += 1;
+    existing.spentPaise += Math.max(0, booking.amountPaise - booking.refundedPaise);
+    counts[booking.customerId] = existing;
+  }
+  return counts;
 }
 
 export function getSandboxReconciliation(): AdminReconciliationPayload {

@@ -189,6 +189,11 @@ describe("academy analytics & AI operations engine", () => {
     expect(result.summary.noShowRatePct).toBe(33);
     expect(result.summary.cancellationRatePct).toBe(25);
     expect(result.hourlyHeatmap).toHaveLength(18);
+    expect(result.summary.offPeakOpenCourtHours).toBeGreaterThan(0);
+    expect(result.topPlayers[0]).toMatchObject({
+      name: "Rohan Joshi",
+      bookingCount: 3,
+    });
     expect(result.membershipHealth.activePaidMembers).toBe(2);
     expect(result.membershipHealth.idleMembersCount).toBe(1);
     expect(result.membershipHealth.cancellingAtPeriodEnd).toBe(1);
@@ -229,6 +234,7 @@ describe("academy analytics & AI operations engine", () => {
     const demo = buildDemoAnalytics(14);
     expect(demo.dailyTrends).toHaveLength(14);
     expect(demo.courtPerformance).toHaveLength(4);
+    expect(demo.topPlayers.length).toBeGreaterThanOrEqual(4);
     expect(demo.automationDrafts.length).toBeGreaterThanOrEqual(3);
 
     const peakAnswer = answerOperatorQuestion(demo, "What are our peak hours?");
